@@ -21,6 +21,7 @@ const EMBLEM = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" ar
   <path d="M35 70 V30 H42 L58 56 V30 H65 V70 H58 L42 44 V70 Z" fill="#ecebe8"/>
 </svg>`;
 
+const EMBLEM_IMG = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(EMBLEM.replace('<svg ', '<svg width="200" height="200" '))}" alt="">`;
 const STATUS = { offen: 'Offen', arbeit: 'In Arbeit', fertig: 'Fertig', abgerechnet: 'Abgerechnet' };
 const DEFAULTS = {
   firma: CFG.firma || 'Naschenweng', zusatz: 'Kfz-Werkstatt', adresse: '', telefon: '', email: '',
@@ -554,28 +555,10 @@ function bildKlein(file, maxSide, maxLen, type = 'image/jpeg') {
 }
 
 // ---------- Kostenaufstellung ----------
-function naechsteNr() {
-  const y = String(new Date().getFullYear());
-  const max = DB.auftraege.map((a) => a.kaNr || '').filter((n) => n.startsWith(y + '-'))
-    .reduce((mx, n) => Math.max(mx, parseInt(n.split('-')[1], 10) || 0), 0);
-  return `${y}-${String(max + 1).padStart(3, '0')}`;
-}
-function kostenaufstellung(a) {
-  if (!a.kaNr) {
-    a = { ...a, kaNr: naechsteNr(), kaDatum: today() };
-    S.update('auftraege', a.id, { kaNr: a.kaNr, kaDatum: a.kaDatum });
-  }
-  const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
-  const s = summen(a), set = st();
-  const bilder = fotos.filter((p) => p.aufKA !== false);
-  let pos = 0;
-  const arbRows = (a.arbeit || []).filter((x) => num(x.std)).map((x) =>
-    `<tr><td>${++pos}</td><td>${esc(x.text || 'Arbeitszeit')}</td><td class="n">${fmtNum(x.std)} h</td><td class="n">${eur(x.satz)}</td><td class="n">${eur(num(x.std) * num(x.satz))}</td></tr>`).join('');
-  const teilRows = (a.teile || []).filter((x) => x.name || num(x.preis)).map((x) =>
-    `<tr><td>${++pos}</td><td>${esc(x.name)}</td><td class="n">${fmtNum(x.menge)}</td><td class="n">${eur(x.preis)}</td><td class="n">${eur(num(x.menge) * num(x.preis))}</td></tr>`).join('');
-  $('#printArea').innerHTML = `<div class="ka">
+function kaHtml(a, f, k, s, set, bilder, arbRows, teilRows) {
+  return `<div class="ka">
     <div class="kh">
-      <div class="kfirm"><span class="emblem">${set.logo ? `<img src="${set.logo}" alt="">` : EMBLEM}</span>
+      <div class="kfirm"><span class="emblem">${set.logo ? `<img src="${set.logo}" alt="">` : EMBLEM_IMG}</span>
         <div><b>${esc(set.firma.toUpperCase())}</b><div>${esc(set.zusatz)}</div>
         <div style="color:#555;font-size:12px;white-space:pre-line">${esc([set.adresse, set.telefon, set.email].filter(Boolean).join('\n'))}</div></div></div>
       <div class="kttl"><h1>KOSTENAUFSTELLUNG</h1>
@@ -607,12 +590,160 @@ function kostenaufstellung(a) {
     ${bilder.length ? `<h5>Fotos</h5><div class="kph">${bilder.map((p) => `<figure><img src="${p.data}" alt=""><figcaption>${esc(p.text || '')}</figcaption></figure>`).join('')}</div>` : ''}
     <div class="kfoot">${s.ustSatz ? '' : esc(set.ustHinweis) + '<br>'}${esc(set.fusstext)}</div>
   </div>`;
+}
+function naechsteNr() {
+  const y = String(new Date().getFullYear());
+  const max = DB.auftraege.map((a) => a.kaNr || '').filter((n) => n.startsWith(y + '-'))
+    .reduce((mx, n) => Math.max(mx, parseInt(n.split('-')[1], 10) || 0), 0);
+  return `${y}-${String(max + 1).padStart(3, '0')}`;
+}
+function kostenaufstellung(a) {
+  if (!a.kaNr) {
+    a = { ...a, kaNr: naechsteNr(), kaDatum: today() };
+    S.update('auftraege', a.id, { kaNr: a.kaNr, kaDatum: a.kaDatum });
+  }
+  const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
+  const s = summen(a), set = st();
+  const bilder = fotos.filter((p) => p.aufKA !== false);
+  let pos = 0;
+  const arbRows = (a.arbeit || []).filter((x) => num(x.std)).map((x) =>
+    `<tr><td>${++pos}</td><td>${esc(x.text || 'Arbeitszeit')}</td><td class="n">${fmtNum(x.std)} h</td><td class="n">${eur(x.satz)}</td><td class="n">${eur(num(x.std) * num(x.satz))}</td></tr>`).join('');
+  const teilRows = (a.teile || []).filter((x) => x.name || num(x.preis)).map((x) =>
+    `<tr><td>${++pos}</td><td>${esc(x.name)}</td><td class="n">${fmtNum(x.menge)}</td><td class="n">${eur(x.preis)}</td><td class="n">${eur(num(x.menge) * num(x.preis))}</td></tr>`).join('');
+  $('#printArea').innerHTML = kaHtml(a, f, k, s, set, bilder, arbRows, teilRows);
   $('#kaView').classList.remove('hidden');
   document.title = `Kostenaufstellung ${a.kaNr}`;
+  kaAktuell = { a, f, k, s, html: $('#printArea').innerHTML };
+  pdfVorbereiten();
 }
-$('#kaClose').addEventListener('click', () => { $('#kaView').classList.add('hidden'); applyBrand(); });
+$('#kaClose').addEventListener('click', () => { $('#kaView').classList.add('hidden'); applyBrand(); kaAktuell = null; pdfFertig = null; });
 $('#kaPrint').addEventListener('click', () => {
-  try { window.print(); } catch (e) { alert('Drucken ist hier nicht möglich. Bitte im Browser-Menü „Drucken“ wählen.'); }
+  try { window.print(); } catch (e) { alert('Drucken geht hier nicht. Bitte „📄 PDF“ verwenden und die PDF drucken.'); }
+});
+
+// ---------- PDF und WhatsApp ----------
+let kaAktuell = null, pdfFertig = null, pdfLauf = 0;
+const pdfName = (a) => `Kostenaufstellung-${a.kaNr}.pdf`;
+
+function ladeHtml2pdf() {
+  if (window.html2pdf) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/html2pdf.bundle.min.js';
+    sc.onload = () => ok(); sc.onerror = () => fail(new Error('PDF-Programm konnte nicht geladen werden (Internet?)'));
+    document.head.appendChild(sc);
+  });
+}
+
+// Die PDF wird gleich beim Öffnen erstellt, damit Teilen danach sofort geht.
+async function pdfVorbereiten() {
+  const lauf = ++pdfLauf;
+  pdfFertig = null;
+  $('#kaPdf').disabled = true; $('#kaWa').disabled = true;
+  $('#kaPdf').textContent = '⏳ PDF …';
+  try {
+    await ladeHtml2pdf();
+    // Bilder vorab dekodieren, dann aus dem HTML-Text eine A4-PDF bauen
+    const tmp = document.createElement('div'); tmp.innerHTML = kaAktuell.html;
+    await Promise.all([...tmp.querySelectorAll('img')].map((i) => (i.decode ? i.decode().catch(() => {}) : 0)));
+    const html = kaAktuell.html.replace('<div class="ka">', '<div class="ka pdf">');
+    const worker = html2pdf().set({
+      margin: [8, 0, 10, 0],
+      filename: pdfName(kaAktuell.a),
+      image: { type: 'jpeg', quality: 0.9 },
+      html2canvas: { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 794 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['avoid-all'] }
+    }).from(html, 'string').toPdf();
+    const pdf = await worker.get('pdf');
+    const canvas = await worker.get('canvas');
+    const pageSize = await worker.get('pageSize');
+    // Leere letzte Seite (nur weißer Rand) entfernen
+    const n = pdf.internal.getNumberOfPages();
+    if (n > 1) {
+      const pxPage = Math.floor(canvas.width * pageSize.inner.height / pageSize.inner.width);
+      const y0 = pxPage * (n - 1), h = canvas.height - y0;
+      let leer = true;
+      if (h > 0) {
+        const d = canvas.getContext('2d').getImageData(0, y0, canvas.width, h).data;
+        for (let i = 0; i < d.length; i += 16) { if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { leer = false; break; } }
+      }
+      if (leer) pdf.deletePage(n);
+    }
+    const blob = pdf.output('blob');
+    if (lauf !== pdfLauf || !kaAktuell) return;
+    pdfFertig = new File([blob], pdfName(kaAktuell.a), { type: 'application/pdf' });
+    $('#kaPdf').textContent = '📄 PDF';
+    $('#kaPdf').disabled = false; $('#kaWa').disabled = false;
+  } catch (e) {
+    $('#kaPdf').textContent = '📄 PDF';
+    $('#kaPdf').disabled = false; $('#kaWa').disabled = false;
+    alert('PDF konnte nicht erstellt werden: ' + e.message);
+  }
+}
+
+function pdfSpeichern(file) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = file.name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+$('#kaPdf').addEventListener('click', async () => {
+  if (!pdfFertig) { await pdfVorbereiten(); if (!pdfFertig) return; }
+  // Am Handy: Teilen-Menü (speichern, drucken, senden). Sonst: herunterladen.
+  if (navigator.canShare && navigator.canShare({ files: [pdfFertig] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    try { await navigator.share({ files: [pdfFertig], title: pdfFertig.name }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  pdfSpeichern(pdfFertig);
+});
+
+// Telefonnummer für WhatsApp: 0664 123 → 43664123
+function waNummer(tel) {
+  let d = String(tel || '').replace(/[^\d+]/g, '');
+  if (!d) return '';
+  if (d.startsWith('+')) d = d.slice(1);
+  else if (d.startsWith('00')) d = d.slice(2);
+  else if (d.startsWith('0')) d = '43' + d.slice(1);
+  return d.replace(/\D/g, '');
+}
+function waText(x) {
+  const set = st();
+  const vor = x.k && x.k.name ? x.k.name.trim().split(/\s+/)[0] : '';
+  const fz = x.f ? `${fzName(x.f)}${x.f.kennzeichen ? ' (' + x.f.kennzeichen + ')' : ''}` : '';
+  return `Hallo${vor ? ' ' + vor : ''}, anbei die Kostenaufstellung Nr. ${x.a.kaNr}${fz ? ' für Ihren ' + fz : ''}.\nGesamt: ${eur(x.s.gesamt)}\n\nLiebe Grüße\n${set.firma}`;
+}
+
+$('#kaWa').addEventListener('click', () => {
+  const x = kaAktuell; if (!x) return;
+  const nr = waNummer(x.k && x.k.telefon);
+  const vor = x.k && x.k.name ? x.k.name.trim().split(/\s+/)[0] : 'Kunde';
+  openSheet(`<h2>Per WhatsApp senden</h2>
+    <label class="f">Nachricht (kannst du ändern)<textarea id="waT" rows="6">${esc(waText(x))}</textarea></label>
+    <button class="wa" id="waPdf">📎 Mit PDF senden – Kontakt in WhatsApp wählen</button>
+    ${nr ? `<button class="s" id="waDirekt">💬 Nur Nachricht direkt an ${esc(vor)} (${esc(x.k.telefon)})</button>`
+      : '<div class="mut">Tipp: Beim Kunden eine Telefonnummer eintragen, dann kannst du die Nachricht auch direkt an ihn öffnen.</div>'}
+    <button class="s" id="waAbb">Abbrechen</button>`, (c) => {
+    $('#waAbb', c).addEventListener('click', closeSheet);
+    $('#waPdf', c).addEventListener('click', async () => {
+      const text = $('#waT', c).value;
+      if (!pdfFertig) { alert('Die PDF wird noch erstellt, bitte kurz warten.'); return; }
+      if (navigator.canShare && navigator.canShare({ files: [pdfFertig] })) {
+        try { await navigator.share({ files: [pdfFertig], text }); closeSheet(); return; }
+        catch (e) { if (e.name === 'AbortError') return; }
+      }
+      // Kein Teilen möglich (z. B. am PC): PDF speichern und WhatsApp mit Text öffnen
+      pdfSpeichern(pdfFertig);
+      window.open(`https://wa.me/${nr}?text=${encodeURIComponent(text)}`, '_blank');
+      closeSheet();
+    });
+    if ($('#waDirekt', c)) $('#waDirekt', c).addEventListener('click', () => {
+      window.open(`https://wa.me/${nr}?text=${encodeURIComponent($('#waT', c).value)}`, '_blank');
+      closeSheet();
+    });
+  });
 });
 
 // ==========================================================
@@ -885,7 +1016,7 @@ function viewEinstellungen() {
       <p class="mut">Speichert Kunden, Fahrzeuge, Aufträge und Lager als Datei auf dein Gerät (ohne Fotos).</p>
       <button class="s" id="expBtn">Sicherung herunterladen</button></div>
     ${S.mode !== 'demo' ? '<button class="s full" id="outBtn">Abmelden</button>' : ''}
-    <p class="mut" style="text-align:center">Naschenweng Werkstatt · Version 1.0</p>`;
+    <p class="mut" style="text-align:center">Naschenweng Werkstatt · Version 1.1</p>`;
   $$('[data-s]').forEach((el) => el.addEventListener('change', () => {
     const k = el.dataset.s; const numeric = ['stundensatz', 'aufschlag', 'ust'].includes(k);
     S.update('settings', 'main', { [k]: numeric ? num(el.value) : el.value.trim() });
