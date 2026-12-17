@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Naschenweng Werkstatt</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#111316">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="loginView" class="login hidden">
+  <div class="brand big"><span class="emblem"></span><div><b>NASCHENWENG</b><small>WERKSTATT</small></div></div>
+  <div class="card">
+    <h2>Anmelden</h2>
+    <div class="stack">
+      <input id="loginMail" type="email" placeholder="E-Mail" autocomplete="username">
+      <input id="loginPw" type="password" placeholder="Passwort" autocomplete="current-password">
+      <button class="p" id="loginBtn">Anmelden</button>
+      <div id="loginMsg" class="warn"></div>
+    </div>
+  </div>
+</div>
+
+<div id="appView" class="hidden">
+  <header class="top">
+    <a class="brand" href="#/auftraege"><span class="emblem" id="hdrLogo"></span><div><b id="hdrName">NASCHENWENG</b><small id="hdrSub">WERKSTATT</small></div></a>
+    <div class="topr">
+      <span id="modeChip" class="chip hidden">DEMO</span>
+      <a class="iconbtn" href="#/einstellungen" aria-label="Einstellungen">⚙️</a>
+    </div>
+  </header>
+  <div class="stripe"></div>
+  <main id="main"></main>
+
+  <nav class="bottomnav">
+    <a class="tabbtn" data-tab="auftraege" href="#/auftraege"><span class="ic">🔧</span><span>Aufträge</span></a>
+    <a class="tabbtn" data-tab="fahrzeuge" href="#/fahrzeuge"><span class="ic">🚗</span><span>Fahrzeuge</span></a>
+    <button class="plusbtn" id="plusBtn" aria-label="Neuer Auftrag">+</button>
+    <a class="tabbtn" data-tab="lager" href="#/lager"><span class="ic">📦</span><span>Lager</span></a>
+    <a class="tabbtn" data-tab="kunden" href="#/kunden"><span class="ic">👤</span><span>Kunden</span></a>
+  </nav>
+</div>
+
+<div id="sheet" class="sheet hidden"><div class="sheetcard" id="sheetCard"></div></div>
+
+<div id="kaView" class="kaview hidden">
+  <div class="kabar">
+    <button class="s" id="kaClose">‹ Zurück</button>
+    <button class="p" id="kaPrint">Drucken / als PDF</button>
+  </div>
+  <div id="printArea"></div>
+</div>
+
+<datalist id="artikelListe"></datalist>
+<datalist id="arbeitListe"></datalist>
+
+<!--FIREBASE-->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<!--/FIREBASE-->
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>
