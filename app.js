@@ -2,6 +2,7 @@
 'use strict';
 const CFG = window.NW_CONFIG || {};
 const S = window.Store;
+const ICONS = window.ICONS || {};
 
 // ---------- Hilfsfunktionen ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -14,20 +15,45 @@ const today = () => { const d = new Date(); return new Date(d.getTime() - d.getT
 const fmtDate = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('de-AT') : '');
 const norm = (s) => String(s || '').trim().toLowerCase();
 const fmtNum = (n) => String(r2(n)).replace('.', ',');
+const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const rgba = (hex, a) => { const h = hex.replace('#', ''); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`; };
+const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 const EMBLEM = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="#1c1f23" stroke="#ff7a1a" stroke-width="6"/>
   <circle cx="50" cy="50" r="27" fill="none" stroke="#3a3f45" stroke-width="3"/>
   <path d="M35 70 V30 H42 L58 56 V30 H65 V70 H58 L42 44 V70 Z" fill="#ecebe8"/>
 </svg>`;
-
+// Für die PDF als Bild (das PDF-Programm zeichnet eingebettete SVG nicht)
 const EMBLEM_IMG = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(EMBLEM.replace('<svg ', '<svg width="200" height="200" '))}" alt="">`;
-const STATUS = { offen: 'Offen', arbeit: 'In Arbeit', fertig: 'Fertig', abgerechnet: 'Abgerechnet' };
+
+const STATUS = { offen: 'Offen', arbeit: 'In Arbeit', fertig: 'Fertig', abgerechnet: 'Bezahlt' };
 const DEFAULTS = {
   firma: CFG.firma || 'Naschenweng', zusatz: 'Kfz-Werkstatt', adresse: '', telefon: '', email: '',
   stundensatz: 50, ust: 0, ustHinweis: 'Kostenaufstellung ohne Umsatzsteuerausweis.',
   fusstext: 'Vielen Dank für Ihr Vertrauen!', mitarbeiter: 'Lukas, Kollege', aufschlag: 20, logo: ''
 };
+
+// Marken-Abzeichen: Kürzel in einem farbigen Feld (keine Hersteller-Logos)
+const MARKEN = {
+  'vw': 'VW', 'volkswagen': 'VW', 'audi': 'AUDI', 'bmw': 'BMW', 'mercedes': 'MB', 'mercedes-benz': 'MB', 'skoda': 'ŠK', 'škoda': 'ŠK',
+  'seat': 'SEAT', 'cupra': 'CUP', 'opel': 'OPEL', 'ford': 'FORD', 'renault': 'REN', 'peugeot': 'PEU', 'citroen': 'CIT', 'citroën': 'CIT',
+  'fiat': 'FIAT', 'alfa': 'ALFA', 'toyota': 'TOY', 'mazda': 'MAZ', 'honda': 'HON', 'hyundai': 'HYU', 'kia': 'KIA', 'nissan': 'NIS',
+  'volvo': 'VOL', 'dacia': 'DAC', 'suzuki': 'SUZ', 'mitsubishi': 'MIT', 'subaru': 'SUB', 'tesla': 'TES', 'porsche': 'POR', 'mini': 'MINI',
+  'jeep': 'JEEP', 'land': 'LR', 'range': 'LR', 'jaguar': 'JAG', 'lexus': 'LEX', 'smart': 'SMA', 'iveco': 'IVE', 'man': 'MAN',
+  'yamaha': 'YAM', 'ktm': 'KTM', 'kawasaki': 'KAW', 'ducati': 'DUC', 'harley': 'HD', 'harley-davidson': 'HD', 'vespa': 'VES',
+  'piaggio': 'PIA', 'steyr': 'STEY', 'john': 'JD', 'fendt': 'FEN', 'lindner': 'LIN', 'claas': 'CLA', 'case': 'CASE', 'new': 'NH',
+  'deutz': 'DEU', 'massey': 'MF', 'valtra': 'VAL', 'husqvarna': 'HUS', 'stihl': 'STI', 'aprilia': 'APR', 'triumph': 'TRI'
+};
+const PAL = ['#5aa7ff', '#36c77f', '#b98cff', '#ff7a7a', '#2ec4b6', '#f3c54b', '#ff8fc7', '#9aa7b8', '#a3d65c', '#4fd1e8', '#ffa35c'];
+function markeInfo(m) {
+  const n = norm(m);
+  if (!n) return { t: '–', c: '#9aa7b8' };
+  const t = MARKEN[n] || MARKEN[n.split(/\s+/)[0]] || n.replace(/[^a-zäöüß0-9]/gi, '').slice(0, 3).toUpperCase() || '?';
+  return { t, c: PAL[hash(t) % PAL.length] };
+}
+const badgeKa = (f) => { const { t, c } = markeInfo(f && f.marke); return `<span class="brand" style="background:${c};color:#10131a">${esc(t)}</span>`; };
+const badge = (f, cls = '') => { const { t, c } = markeInfo(f && f.marke); return `<span class="brand ${cls}" style="background:${rgba(c, 0.16)};color:${c}">${esc(t)}</span>`; };
 
 // ---------- Daten ----------
 const DB = { kunden: [], fahrzeuge: [], auftraege: [], artikel: [] };
@@ -41,6 +67,13 @@ const mitarbeiter = () => st().mitarbeiter.split(',').map((s) => s.trim()).filte
 const artikelByName = (name) => DB.artikel.find((a) => norm(a.name) === norm(name));
 const fzName = (f) => f ? [f.marke, f.modell].filter(Boolean).join(' ') || 'Fahrzeug' : 'Kein Fahrzeug';
 const plate = (f) => f && f.kennzeichen ? `<span class="plate">${esc(f.kennzeichen)}</span>` : '';
+const kName = (k) => k ? ([k.vorname, k.nachname].filter(Boolean).join(' ') || k.name || '') : '';
+const kSort = (k) => norm(k.nachname || k.name || '');
+const kInit = (k) => { const n = kName(k).split(/\s+/).filter(Boolean); return ((n[0] || '?')[0] + (n[1] ? n[1][0] : '')).toUpperCase(); };
+const avatar = (k) => { const c = PAL[hash(kName(k)) % PAL.length]; return `<span class="brand av" style="background:${rgba(c, 0.16)};color:${c}">${esc(kInit(k))}</span>`; };
+const kundenSortiert = () => [...DB.kunden].sort((a, b) => kSort(a).localeCompare(kSort(b), 'de'));
+const statusChip = (s) => `<span class="st st-${s}">${STATUS[s] || ''}</span>`;
+const emptyBox = (icon, text) => `<div class="empty">${ic(icon)}<div>${text}</div></div>`;
 
 function summen(a) {
   const arbeit = (a.arbeit || []).reduce((s, x) => s + num(x.std) * num(x.satz), 0);
@@ -51,6 +84,9 @@ function summen(a) {
   return { arbeit: r2(arbeit), teile: r2(teile), netto, ustSatz, ust, gesamt: r2(netto + ust),
     std: r2((a.arbeit || []).reduce((s, x) => s + num(x.std), 0)) };
 }
+
+// Symbole in die festen Teile der Seite setzen
+$$('[data-ic]').forEach((el) => { el.innerHTML = ic(el.dataset.ic, el.classList.contains('plusbtn') ? 'l' : ''); });
 
 // ---------- Anmeldung und Start ----------
 function showLogin(show) {
@@ -81,16 +117,14 @@ S.onUser((user) => {
 function applyBrand() {
   const s = st();
   $('#hdrLogo').innerHTML = s.logo ? `<img src="${s.logo}" alt="">` : EMBLEM;
-  $('#hdrName').textContent = s.firma.toUpperCase();
-  $('#hdrSub').textContent = (s.zusatz || 'Werkstatt').toUpperCase();
+  $('#hdrName').textContent = s.firma;
+  $('#hdrSub').textContent = s.zusatz || 'Werkstatt';
   document.title = s.firma + ' Werkstatt';
 }
 
-// Neu zeichnen, aber nicht, während jemand gerade tippt.
-// Auch nicht, während ein Finger auf dem Bildschirm ist, sonst geht ein Tipp auf einen Knopf verloren.
+// Neu zeichnen, aber nicht, während jemand tippt oder ein Finger auf dem Bildschirm ist.
 let pending = false, ptrDown = false;
 const editing = () => { const a = document.activeElement; return a && $('#main').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
-// Kurz warten: Beim Wechsel ins nächste Feld ist der Fokus erst danach dort.
 function dataChanged() { pending = true; setTimeout(flush, 0); }
 function flush() { if (pending && !editing() && !ptrDown) { pending = false; render(); } }
 document.addEventListener('pointerdown', () => { ptrDown = true; }, true);
@@ -125,6 +159,11 @@ function fillDatalists() {
   $('#arbeitListe').innerHTML = Object.values(arb).map((x) => `<option value="${esc(x.text)}">Ø ${fmtNum(x.avg)} h</option>`).join('');
 }
 
+const pageHead = (title, sub, btn) => `<div class="phead"><div><h1>${title}</h1>${sub ? `<div class="mut">${sub}</div>` : ''}</div>${btn || ''}</div>`;
+const searchBox = (id, ph, val) => `<div class="search">${ic('search')}<input id="${id}" type="search" placeholder="${ph}" value="${esc(val)}"></div>`;
+const back = (href, label) => `<a class="back" href="${href}">${ic('chevron-left')}${label}</a>`;
+const cardHead = (icon, title, right = '') => `<div class="chead"><h2>${ic(icon)}${title}</h2>${right}</div>`;
+
 // ---------- Fenster von unten ----------
 function openSheet(html, bind) {
   $('#sheetCard').innerHTML = html;
@@ -134,47 +173,62 @@ function openSheet(html, bind) {
 function closeSheet() { $('#sheet').classList.add('hidden'); $('#sheetCard').innerHTML = ''; }
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
 
+// Eingabefelder für Vor- und Nachname (alte Kunden haben nur "name")
+const kundeFelder = (k, p) => {
+  const alt = k && !k.vorname && !k.nachname && k.name;
+  return `<div class="grid2"><input id="${p}V" placeholder="Vorname" value="${esc((k && k.vorname) || '')}" autocomplete="off">
+    <input id="${p}N" placeholder="Nachname" value="${esc((k && k.nachname) || (alt ? k.name : ''))}" autocomplete="off"></div>
+    ${alt ? '<div class="hint">Bitte Vor- und Nachnamen prüfen – der Vorname wird für die WhatsApp-Anrede verwendet.</div>' : ''}`;
+};
+const leseKunde = (c, p) => {
+  const vorname = $(`#${p}V`, c).value.trim(), nachname = $(`#${p}N`, c).value.trim();
+  return { vorname, nachname, name: [vorname, nachname].filter(Boolean).join(' ') };
+};
+
 // ==========================================================
 // AUFTRÄGE
 // ==========================================================
 let aufFilter = 'offen', aufSuche = '';
 function viewAuftraege() {
   const m = $('#main');
+  const cnt = (f) => DB.auftraege.filter(f).length;
+  const laufend = cnt((a) => a.status === 'offen' || a.status === 'arbeit');
+  const filters = [['offen', 'Laufend', laufend], ['fertig', 'Fertig', cnt((a) => a.status === 'fertig')],
+    ['abgerechnet', 'Bezahlt', cnt((a) => a.status === 'abgerechnet')], ['alle', 'Alle', DB.auftraege.length]];
   m.innerHTML = `
-    <input class="search" id="aSuche" type="search" placeholder="Suchen: Kennzeichen, Kunde, Arbeit …" value="${esc(aufSuche)}">
-    <div class="filters">
-      ${[['offen', 'Laufend'], ['fertig', 'Fertig'], ['abgerechnet', 'Abgerechnet'], ['alle', 'Alle']].map(([k, l]) =>
-        `<button data-f="${k}" class="${aufFilter === k ? 'on' : ''}">${l}</button>`).join('')}
-    </div>
-    <div id="aList"></div>`;
+    ${pageHead('Aufträge', laufend ? `${laufend} laufend` : 'Keine laufenden Aufträge', `<button class="btn-add" id="aNeu">${ic('plus', 's')}Neu</button>`)}
+    ${searchBox('aSuche', 'Kennzeichen, Kunde, Arbeit …', aufSuche)}
+    <div class="seg">${filters.map(([k, l, n]) => `<button data-f="${k}" class="${aufFilter === k ? 'on' : ''}">${l}<span class="n">${n}</span></button>`).join('')}</div>
+    <div id="aList" class="list"></div>`;
   $('#aSuche').addEventListener('input', (e) => { aufSuche = e.target.value; listAuftraege(); });
-  $$('.filters button', m).forEach((b) => b.addEventListener('click', () => { aufFilter = b.dataset.f; viewAuftraege(); }));
+  $('#aNeu').addEventListener('click', () => neuerAuftrag());
+  $$('.seg button', m).forEach((b) => b.addEventListener('click', () => { aufFilter = b.dataset.f; viewAuftraege(); }));
   listAuftraege();
 }
 function auftragText(a) {
   const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
-  return norm([a.beschreibung, a.kaNr, f && f.kennzeichen, f && f.marke, f && f.modell, k && k.name,
+  return norm([a.beschreibung, a.kaNr, f && f.kennzeichen, f && f.marke, f && f.modell, kName(k),
     ...(a.arbeit || []).map((x) => x.text), ...(a.teile || []).map((x) => x.name)].join(' '));
+}
+function auftragItem(a, showKunde = true) {
+  const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
+  return `<a class="item" href="#/auftrag/${a.id}">
+    ${badge(f)}
+    <div><div class="t">${esc(fzName(f))}</div>
+      <div class="s2">${plate(f)}${showKunde && k ? `<span>${esc(kName(k))}</span>` : ''}${a.timer ? '<span class="live"></span>' : ''}</div>
+      <div class="d2">${esc(a.beschreibung || '')}${a.beschreibung ? ' · ' : ''}${fmtDate(a.datum)}</div></div>
+    <div class="r">${statusChip(a.status)}<div class="amt">${eur(summen(a).gesamt)}</div></div>
+  </a>`;
 }
 function listAuftraege() {
   const q = norm(aufSuche);
-  let list = DB.auftraege.filter((a) => {
+  const list = DB.auftraege.filter((a) => {
     if (aufFilter === 'offen' && !(a.status === 'offen' || a.status === 'arbeit')) return false;
     if (aufFilter === 'fertig' && a.status !== 'fertig') return false;
     if (aufFilter === 'abgerechnet' && a.status !== 'abgerechnet') return false;
     return !q || auftragText(a).includes(q);
   }).sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || 0) - (a.erstellt || 0));
-  $('#aList').innerHTML = list.map((a) => {
-    const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
-    return `<a class="item" href="#/auftrag/${a.id}">
-      <div class="t">${esc(fzName(f))} ${a.timer ? '⏱️' : ''}</div>
-      <div class="s2">${plate(f)} ${esc(k ? k.name : '')}</div>
-      <div class="s2">${esc((a.beschreibung || '').slice(0, 80))}</div>
-      <div class="r"><span class="badge st-${a.status}">${STATUS[a.status] || ''}</span>
-        <div class="amt">${eur(summen(a).gesamt)}</div>
-        <div class="mut">${fmtDate(a.datum)}${a.kaNr ? ' · Nr. ' + esc(a.kaNr) : ''}</div></div>
-    </a>`;
-  }).join('') || `<div class="empty">Keine Aufträge.<br>Mit <b>+</b> legst du einen neuen an.</div>`;
+  $('#aList').innerHTML = list.map((a) => auftragItem(a)).join('') || emptyBox('wrench', 'Keine Aufträge.<br>Mit <b>+</b> legst du einen neuen an.');
 }
 
 // ---------- Neuer Auftrag ----------
@@ -182,29 +236,29 @@ function neuerAuftrag(preFahrzeugId) {
   let sel = preFahrzeugId || null;
   openSheet(`
     <h2>Neuer Auftrag</h2>
-    <input id="nSuche" type="search" placeholder="Fahrzeug suchen (Kennzeichen, Kunde …)">
+    ${searchBox('nSuche', 'Fahrzeug suchen (Kennzeichen, Kunde …)', '')}
     <div class="pick" id="nPick"></div>
-    <details id="nNeu"><summary>+ Neues Fahrzeug / neuer Kunde</summary>
-      <div class="stack" style="margin-top:8px">
-        <select id="nKunde"><option value="">– Neuer Kunde –</option>
-          ${[...DB.kunden].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
-        <div class="row" id="nKundeNeu"><input id="nKName" placeholder="Name Kunde"><input id="nKTel" type="tel" placeholder="Telefon"></div>
-        <div class="row"><input id="nMarke" placeholder="Marke (z. B. Audi)"><input id="nModell" placeholder="Modell (z. B. A4 B8 2.0 TDI)"></div>
-        <div class="row"><input id="nKz" placeholder="Kennzeichen" style="text-transform:uppercase"><input id="nKm" type="number" inputmode="numeric" placeholder="km-Stand"></div>
+    <details id="nNeu"><summary>${ic('plus', 's')}Neues Fahrzeug / neuer Kunde</summary>
+      <div class="stack" style="margin-top:10px">
+        <select id="nKunde"><option value="">Neuer Kunde …</option>
+          ${kundenSortiert().map((k) => `<option value="${k.id}">${esc(kName(k))}</option>`).join('')}</select>
+        <div class="stack" id="nKundeNeu">${kundeFelder(null, 'nK')}<input id="nKTel" type="tel" placeholder="Telefon (für WhatsApp)"></div>
+        <div class="grid2"><input id="nMarke" placeholder="Marke (z. B. VW)"><input id="nModell" placeholder="Modell (z. B. Golf 7)"></div>
+        <div class="grid2"><input id="nKz" placeholder="Kennzeichen" style="text-transform:uppercase"><input id="nKm" type="number" inputmode="numeric" placeholder="km-Stand"></div>
       </div>
     </details>
-    <textarea id="nDesc" rows="3" placeholder="Was ist zu tun? (z. B. Service, Bremsen vorne, Fehler Motorlampe)"></textarea>
-    <div class="btnbar"><button class="s" id="nAbb">Abbrechen</button><button class="p" id="nOk">Auftrag anlegen</button></div>
+    <textarea id="nDesc" rows="3" placeholder="Was ist zu tun? (z. B. Service, Bremsen vorne, Motorlampe)"></textarea>
+    <div class="btnbar"><button class="btn s" id="nAbb">Abbrechen</button><button class="btn p" id="nOk">Auftrag anlegen</button></div>
   `, (c) => {
     const pick = () => {
       const q = norm($('#nSuche', c).value);
       const list = DB.fahrzeuge.filter((f) => {
         const k = byId('kunden', f.kundeId);
-        return !q || norm([f.kennzeichen, f.marke, f.modell, k && k.name].join(' ')).includes(q);
+        return !q || norm([f.kennzeichen, f.marke, f.modell, kName(k)].join(' ')).includes(q);
       }).slice(0, 30);
       $('#nPick', c).innerHTML = list.map((f) => {
         const k = byId('kunden', f.kundeId);
-        return `<button data-id="${f.id}" class="${sel === f.id ? 'on' : ''}">${plate(f)} <b>${esc(fzName(f))}</b> <span class="mut">${esc(k ? k.name : '')}</span></button>`;
+        return `<button data-id="${f.id}" class="${sel === f.id ? 'on' : ''}">${badge(f)}<span><b>${esc(fzName(f))}</b><br><span class="mut">${plate(f)} ${esc(kName(k))}</span></span></button>`;
       }).join('') || `<div class="mut">Noch keine Fahrzeuge – unten neu anlegen.</div>`;
       $$('#nPick button', c).forEach((b) => b.addEventListener('click', () => { sel = sel === b.dataset.id ? null : b.dataset.id; pick(); }));
     };
@@ -219,9 +273,9 @@ function neuerAuftrag(preFahrzeugId) {
       if (neuFz) {
         kundeId = $('#nKunde', c).value;
         if (!kundeId) {
-          const name = $('#nKName', c).value.trim();
-          if (!name) { alert('Bitte einen Kundennamen eingeben oder einen Kunden wählen.'); return; }
-          kundeId = S.add('kunden', { name, telefon: $('#nKTel', c).value.trim(), email: '', adresse: '', notiz: '', erstellt: Date.now() });
+          const kd = leseKunde(c, 'nK');
+          if (!kd.name) { alert('Bitte Vor- und Nachnamen eingeben oder einen Kunden wählen.'); return; }
+          kundeId = S.add('kunden', { ...kd, telefon: $('#nKTel', c).value.trim(), email: '', adresse: '', notiz: '', erstellt: Date.now() });
         }
         fahrzeugId = S.add('fahrzeuge', { kundeId, marke: $('#nMarke', c).value.trim(), modell: $('#nModell', c).value.trim(),
           kennzeichen: $('#nKz', c).value.trim().toUpperCase(), km: num($('#nKm', c).value) || null, fin: '', baujahr: '', motor: '', notiz: '', erstellt: Date.now() });
@@ -278,116 +332,115 @@ function vorschlaege(a) {
 function viewAuftrag(id) {
   const a = byId('auftraege', id);
   const m = $('#main');
-  if (!a) { m.innerHTML = `<a class="back" href="#/auftraege">‹ Aufträge</a><div class="empty">Auftrag nicht gefunden.</div>`; return; }
+  if (!a) { m.innerHTML = back('#/auftraege', 'Aufträge') + emptyBox('triangle-alert', 'Auftrag nicht gefunden.'); return; }
   if (fotoFor !== id) {
     if (fotoUnsub) fotoUnsub();
     fotoFor = id; fotos = [];
     fotoUnsub = S.subscribe('fotos', (rows) => { fotos = rows.sort((x, y) => (x.erstellt || 0) - (y.erstellt || 0)); if (route().id === id) dataChanged(); }, ['auftragId', id]);
   }
   const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
-  const s = summen(a), set = st(), ma = mitarbeiter();
+  const s = summen(a), ma = mitarbeiter();
   const tips = vorschlaege(a);
   const wissen = arbeitsWissen();
 
   m.innerHTML = `
-  <a class="back" href="#/auftraege">‹ Aufträge</a>
+  ${back('#/auftraege', 'Aufträge')}
   <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-      <div><h3>${esc(fzName(f))}</h3><div>${plate(f)} <span class="mut">${esc(k ? k.name : 'Kein Kunde')}</span></div></div>
-      <select data-a="status" style="width:auto">${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${a.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    </div>
-    <div class="kv" style="margin-top:12px">
+    <div class="hero">${badge(f, 'lg')}
+      <div><h3>${esc(fzName(f))}</h3>
+        <div class="meta">${plate(f)}${k ? `<a href="#/kunde/${k.id}">${esc(kName(k))}</a>` : '<span>Kein Kunde</span>'}</div></div></div>
+    <div class="stseg">${Object.entries(STATUS).map(([v, l]) => `<button data-st="${v}" class="st-${v} ${a.status === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="grid2">
       <label class="f">Datum<input type="date" data-a="datum" value="${esc(a.datum || '')}"></label>
-      <label class="f">km-Stand<input type="number" inputmode="numeric" data-a="km" value="${a.km ?? ''}"></label>
+      <label class="f">km-Stand<input type="number" inputmode="numeric" data-a="km" value="${a.km ?? ''}" placeholder="km"></label>
     </div>
-    <label class="f" style="margin-top:8px">Auftrag / Kundenwunsch<textarea rows="2" data-a="beschreibung">${esc(a.beschreibung || '')}</textarea></label>
-    <div class="row" style="margin-top:8px">
-      ${f ? `<a class="mini fix" href="#/fahrzeug/${f.id}">🚗 Fahrzeug & Historie</a>` : ''}
-      ${k && k.telefon ? `<a class="mini fix" href="tel:${esc(k.telefon)}">📞 Anrufen</a>` : ''}
-      ${a.kaNr ? `<span class="mut fix">Kostenaufstellung Nr. ${esc(a.kaNr)}</span>` : ''}
+    <label class="f" style="margin-top:12px">Auftrag / Kundenwunsch<textarea rows="2" data-a="beschreibung">${esc(a.beschreibung || '')}</textarea></label>
+    <div class="actions">
+      ${f ? `<a class="pill" href="#/fahrzeug/${f.id}">${ic('history', 's')}Historie</a>` : ''}
+      ${k && k.telefon ? `<a class="pill" href="tel:${esc(k.telefon)}">${ic('phone', 's')}Anrufen</a>` : ''}
+      ${a.kaNr ? `<span class="pill">${ic('hash', 's')}${esc(a.kaNr)}</span>` : ''}
     </div>
   </div>
 
   <div class="card">
-    <h2>Fehlercodes</h2>
+    ${cardHead('scan-line', 'Fehlercodes')}
     <div class="lines">${(a.fehlercodes || []).map((x, i) => `
       <div class="line fc"><input data-arr="fehlercodes" data-i="${i}" data-k="code" value="${esc(x.code)}" placeholder="P0420" style="text-transform:uppercase">
       <input data-arr="fehlercodes" data-i="${i}" data-k="text" value="${esc(x.text)}" placeholder="Beschreibung">
-      <button class="x" data-del="fehlercodes" data-i="${i}">✕</button></div>`).join('') || '<div class="mut">Keine Fehlercodes eingetragen.</div>'}</div>
-    <button class="mini addrow" data-addrow="fehlercodes">+ Fehlercode</button>
+      <button class="x" data-del="fehlercodes" data-i="${i}" aria-label="Entfernen">${ic('x')}</button></div>`).join('') || '<div class="mut">Keine Fehlercodes eingetragen.</div>'}</div>
+    <button class="pill addrow" data-addrow="fehlercodes">${ic('plus', 's')}Fehlercode</button>
   </div>
 
   <div class="card">
-    <h2>Arbeitszeit</h2>
+    ${cardHead('clock', 'Arbeitszeit', `<span class="sumr">${eur(s.arbeit)}</span>`)}
     <div class="timer ${a.timer ? 'run' : ''}">
-      <div><div class="clock" id="clock">${a.timer ? clockText(a.timer.start) : '0:00:00'}</div><div class="mut">${a.timer ? 'läuft seit ' + new Date(a.timer.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }) + (a.timer.wer ? ' · ' + esc(a.timer.wer) : '') : 'Stoppuhr für diesen Auftrag'}</div></div>
-      <button class="${a.timer ? 'p' : 's'}" id="timerBtn">${a.timer ? '■ Stopp' : '▶ Start'}</button>
+      <div><div class="clock" id="clock">${a.timer ? clockText(a.timer.start) : '0:00:00'}</div>
+        <div class="mut">${a.timer ? 'läuft seit ' + new Date(a.timer.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }) + (a.timer.wer ? ' · ' + esc(a.timer.wer) : '') : 'Stoppuhr für diesen Auftrag'}</div></div>
+      <button class="btn ${a.timer ? 'p' : 's'}" id="timerBtn">${a.timer ? ic('square', 's') + 'Stopp' : ic('play', 's') + 'Start'}</button>
     </div>
     <div class="lines">${(a.arbeit || []).map((x, i) => `
       <div class="line arb">
         <input list="arbeitListe" data-arr="arbeit" data-i="${i}" data-k="text" value="${esc(x.text)}" placeholder="Arbeit">
-        <input class="n" inputmode="decimal" data-arr="arbeit" data-i="${i}" data-k="std" value="${x.std ? fmtNum(x.std) : ''}" placeholder="Std">
-        <input class="n" inputmode="decimal" data-arr="arbeit" data-i="${i}" data-k="satz" value="${x.satz ? fmtNum(x.satz) : ''}" placeholder="€/h">
-        <button class="x" data-del="arbeit" data-i="${i}">✕</button>
-        <div class="sub"><select data-arr="arbeit" data-i="${i}" data-k="wer"><option value="">– wer –</option>${ma.map((n) => `<option ${x.wer === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <label class="u"><input class="n" inputmode="decimal" data-arr="arbeit" data-i="${i}" data-k="std" value="${x.std ? fmtNum(x.std) : ''}" placeholder="0"><span>Std</span></label>
+        <label class="u"><input class="n" inputmode="decimal" data-arr="arbeit" data-i="${i}" data-k="satz" value="${x.satz ? fmtNum(x.satz) : ''}" placeholder="0"><span>€/h</span></label>
+        <button class="x" data-del="arbeit" data-i="${i}" aria-label="Entfernen">${ic('x')}</button>
+        <div class="sub"><select data-arr="arbeit" data-i="${i}" data-k="wer"><option value="">wer?</option>${ma.map((n) => `<option ${x.wer === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
           ${wissen[norm(x.text)] && wissen[norm(x.text)].n > 1 ? `<span>sonst Ø ${fmtNum(wissen[norm(x.text)].avg)} h</span>` : ''}
           <b>${eur(num(x.std) * num(x.satz))}</b></div>
       </div>`).join('') || '<div class="mut">Noch keine Arbeitszeit.</div>'}</div>
-    <button class="mini addrow" data-addrow="arbeit">+ Arbeit</button>
-    <div class="sum"><span class="mut">Summe Arbeit (${fmtNum(s.std)} h)</span><b>${eur(s.arbeit)}</b></div>
+    <button class="pill addrow" data-addrow="arbeit">${ic('plus', 's')}Arbeit</button>
   </div>
 
   <div class="card">
-    <h2>Teile & Material</h2>
+    ${cardHead('package', 'Teile & Material', `<span class="sumr">${eur(s.teile)}</span>`)}
     <div class="lines">${(a.teile || []).map((x, i) => {
       const art = artikelByName(x.name);
       const q = encodeURIComponent([x.name, f && f.marke, f && f.modell].filter(Boolean).join(' '));
       return `<div class="line teil">
         <input list="artikelListe" data-arr="teile" data-i="${i}" data-k="name" value="${esc(x.name)}" placeholder="Teil / Material">
-        <input class="n" inputmode="decimal" data-arr="teile" data-i="${i}" data-k="menge" value="${x.menge ? fmtNum(x.menge) : ''}" placeholder="Menge">
-        <input class="n" inputmode="decimal" data-arr="teile" data-i="${i}" data-k="preis" value="${x.preis ? fmtNum(x.preis) : ''}" placeholder="€/Stk">
-        <button class="x" data-del="teile" data-i="${i}">✕</button>
-        <div class="sub"><span>
-          ${x.name ? `<a class="mini" target="_blank" rel="noopener" href="https://www.ebay.at/sch/i.html?_nkw=${q}">eBay</a>
-          <a class="mini" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">Google</a>` : ''}
-          ${art ? `<span> · Lager: ${fmtNum(art.bestand || 0)} ${esc(art.einheit || 'Stk')}</span>` : (x.name ? ' · neu' : '')}
+        <label class="u"><input class="n" inputmode="decimal" data-arr="teile" data-i="${i}" data-k="menge" value="${x.menge ? fmtNum(x.menge) : ''}" placeholder="0"><span>${esc((art && art.einheit) || 'Stk')}</span></label>
+        <label class="u"><input class="n" inputmode="decimal" data-arr="teile" data-i="${i}" data-k="preis" value="${x.preis ? num(x.preis).toFixed(2).replace(".", ",") : ''}" placeholder="0"><span>€</span></label>
+        <button class="x" data-del="teile" data-i="${i}" aria-label="Entfernen">${ic('x')}</button>
+        <div class="sub"><span class="row" style="gap:6px">
+          ${x.name ? `<a class="pill sm fix" target="_blank" rel="noopener" href="https://www.ebay.at/sch/i.html?_nkw=${q}">${ic('shopping-cart', 's')}eBay</a>
+          <a class="pill sm fix" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">${ic('search', 's')}Google</a>` : ''}
+          <span class="fix">${art ? `Lager: ${fmtNum(art.bestand || 0)} ${esc(art.einheit || 'Stk')}` : (x.name ? 'neu' : '')}</span>
         </span><b>${eur(num(x.menge) * num(x.preis))}</b></div>
       </div>`;
     }).join('') || '<div class="mut">Noch keine Teile.</div>'}</div>
-    <button class="mini addrow" data-addrow="teile">+ Teil / Material</button>
-    ${tips ? `<div class="tips"><div class="mut">💡 Bei ${tips.n} ähnlichen Aufträgen verwendet – antippen zum Übernehmen:</div>
-      ${tips.arbeit.map((t, i) => `<button data-tipa="${i}">🔧 ${esc(t.text)}${t.std ? ' · ' + fmtNum(t.std) + ' h' : ''}</button>`).join('')}
-      ${tips.teile.map((t, i) => { const art = artikelByName(t.name); return `<button data-tipt="${i}">📦 ${esc(t.name)} · ${eur(art ? art.preis : t.preis)}</button>`; }).join('')}
+    <button class="pill addrow" data-addrow="teile">${ic('plus', 's')}Teil / Material</button>
+    ${tips ? `<div class="tips"><div class="mut">${ic('lightbulb', 's')}Bei ${tips.n} ähnlichen Aufträgen verwendet – antippen zum Übernehmen</div>
+      ${tips.arbeit.map((t, i) => `<button data-tipa="${i}">${ic('wrench', 's')}${esc(t.text)}${t.std ? ' · ' + fmtNum(t.std) + ' h' : ''}</button>`).join('')}
+      ${tips.teile.map((t, i) => { const art = artikelByName(t.name); return `<button data-tipt="${i}">${ic('package', 's')}${esc(t.name)} · ${eur(art ? art.preis : t.preis)}</button>`; }).join('')}
     </div>` : ''}
-    <div class="sum"><span class="mut">Summe Teile & Material</span><b>${eur(s.teile)}</b></div>
   </div>
 
   <div class="card">
-    <h2>Fotos</h2>
+    ${cardHead('camera', 'Fotos', fotos.length ? `<span class="mut">${fotos.length}</span>` : '')}
     <div class="photos">
       ${fotos.map((p) => `<button class="ph" data-foto="${p.id}"><img src="${p.data}" alt="">${p.aufKA === false ? '<span class="off">nicht auf Kostenaufst.</span>' : ''}</button>`).join('')}
-      <label class="addphoto"><b>+</b>Foto<input type="file" accept="image/*" multiple id="fotoIn" hidden></label>
+      <label class="addphoto">${ic('camera')}Foto<input type="file" accept="image/*" multiple id="fotoIn" hidden></label>
     </div>
   </div>
 
   <div class="card">
-    <h2>Interne Notiz</h2>
+    ${cardHead('sticky-note', 'Interne Notiz')}
     <textarea rows="2" data-a="notiz" placeholder="Nur für euch, kommt nicht auf die Kostenaufstellung">${esc(a.notiz || '')}</textarea>
   </div>
 
   <div class="card">
-    <h2>Kosten</h2>
-    <div class="sum"><span>Arbeit</span><span>${eur(s.arbeit)}</span></div>
-    <div class="sum"><span>Teile & Material</span><span>${eur(s.teile)}</span></div>
-    ${s.ustSatz ? `<div class="sum"><span>Netto</span><span>${eur(s.netto)}</span></div><div class="sum"><span>USt ${fmtNum(s.ustSatz)} %</span><span>${eur(s.ust)}</span></div>` : ''}
-    <div class="sum tot"><span>Gesamt</span><span>${eur(s.gesamt)}</span></div>
-    <div class="btnbar" style="margin-top:12px">
-      <button class="p" id="kaBtn">📄 Kostenaufstellung</button>
-      ${a.status === 'offen' || a.status === 'arbeit' ? `<button class="s" id="fertigBtn">✔ Fertig melden</button>` : ''}
-      ${a.status === 'fertig' ? `<button class="s" id="abgBtn">💶 Bezahlt / abgerechnet</button>` : ''}
+    ${cardHead('receipt', 'Kosten')}
+    <div class="sumline"><span>Arbeit (${fmtNum(s.std)} h)</span><b>${eur(s.arbeit)}</b></div>
+    <div class="sumline"><span>Teile & Material</span><b>${eur(s.teile)}</b></div>
+    ${s.ustSatz ? `<div class="sumline"><span>Netto</span><b>${eur(s.netto)}</b></div><div class="sumline"><span>USt ${fmtNum(s.ustSatz)} %</span><b>${eur(s.ust)}</b></div>` : ''}
+    <div class="total"><span>Gesamt</span><b>${eur(s.gesamt)}</b></div>
+    <div class="btnbar" style="margin-top:14px">
+      <button class="btn p" id="kaBtn" style="flex-basis:100%">${ic('file-text', 's')}Kostenaufstellung</button>
+      ${a.status === 'offen' || a.status === 'arbeit' ? `<button class="btn g" id="fertigBtn">${ic('circle-check', 's')}Fertig melden</button>` : ''}
+      ${a.status === 'fertig' ? `<button class="btn g" id="abgBtn">${ic('badge-euro', 's')}Bezahlt</button>` : ''}
     </div>
-    <div class="btnbar" style="margin-top:8px"><button class="d" id="delBtn">Auftrag löschen</button></div>
-  </div>`;
+  </div>
+  <button class="btn d full" id="delBtn">${ic('trash-2', 's')}Auftrag löschen</button>`;
 
   bindAuftrag(a, tips);
 }
@@ -417,10 +470,9 @@ function lernePreis(name, preis) {
 function setStatus(a, status) {
   const patch = { status };
   if ((status === 'fertig' || status === 'abgerechnet') && !a.lagerGebucht) {
-    // Teile einmalig aus dem Lager ausbuchen
+    // Teile einmalig aus dem Lager ausbuchen (nur Teile, die wirklich am Lager geführt werden)
     for (const t of a.teile || []) {
       const art = artikelByName(t.name);
-      // nur Teile, die wirklich am Lager geführt werden (Bestand oder Mindestbestand eingetragen)
       if (art && num(t.menge) && (num(art.bestand) > 0 || num(art.mindest) > 0)) S.update('artikel', art.id, { bestand: Math.max(0, r2(num(art.bestand) - num(t.menge))) });
     }
     patch.lagerGebucht = true;
@@ -441,9 +493,9 @@ function timerZeile(a) {
 function bindAuftrag(a, tips) {
   const m = $('#main');
   const cur = () => byId('auftraege', a.id) || a;
+  $$('[data-st]', m).forEach((b) => b.addEventListener('click', () => { if (cur().status !== b.dataset.st) setStatus(cur(), b.dataset.st); }));
   $$('[data-a]', m).forEach((el) => el.addEventListener('change', () => {
     const k = el.dataset.a;
-    if (k === 'status') { el.blur(); setStatus(cur(), el.value); return; }
     S.update('auftraege', a.id, { [k]: k === 'km' ? (num(el.value) || null) : el.value });
   }));
   $$('[data-arr]', m).forEach((el) => el.addEventListener('change', () => {
@@ -487,18 +539,18 @@ function bindAuftrag(a, tips) {
   $('#timerBtn').addEventListener('click', () => {
     const c = cur();
     if (c.timer) { S.update('auftraege', a.id, { timer: null, arbeit: [...(c.arbeit || []), timerZeile(c)] }); return; }
-    const start = () => S.update('auftraege', a.id, { timer: { start: Date.now(), wer: wer }, status: c.status === 'offen' ? 'arbeit' : c.status });
-    const ma = mitarbeiter(); let wer = '';
+    let wer = '';
+    const start = () => S.update('auftraege', a.id, { timer: { start: Date.now(), wer }, status: c.status === 'offen' ? 'arbeit' : c.status });
+    const ma = mitarbeiter();
     if (ma.length > 1) {
-      openSheet(`<h2>Wer arbeitet?</h2><div class="pick">${ma.map((n) => `<button data-w="${esc(n)}">${esc(n)}</button>`).join('')}</div><button class="s" id="wAbb">Abbrechen</button>`, (sc) => {
+      openSheet(`<h2>Wer arbeitet?</h2><div class="pick">${ma.map((n) => `<button data-w="${esc(n)}">${ic('user')}<b>${esc(n)}</b></button>`).join('')}</div><button class="btn s" id="wAbb">Abbrechen</button>`, (sc) => {
         $$('[data-w]', sc).forEach((b) => b.addEventListener('click', () => { wer = b.dataset.w; closeSheet(); start(); }));
         $('#wAbb', sc).addEventListener('click', closeSheet);
       });
     } else { wer = ma[0] || ''; start(); }
   });
   $('#fotoIn').addEventListener('change', async (e) => {
-    const files = [...e.target.files];
-    for (const file of files) {
+    for (const file of [...e.target.files]) {
       try {
         const data = await bildKlein(file, 1024, 400000);
         S.add('fotos', { auftragId: a.id, data, text: '', aufKA: true, erstellt: Date.now() });
@@ -521,8 +573,8 @@ function fotoSheet(p) {
   if (!p) return;
   openSheet(`<img class="bigimg" src="${p.data}" alt="">
     <input id="fText" placeholder="Beschriftung (z. B. Bremsscheibe vorne links)" value="${esc(p.text || '')}">
-    <label class="row" style="gap:8px"><input type="checkbox" id="fKA" style="width:auto" ${p.aufKA !== false ? 'checked' : ''}><span>Auf der Kostenaufstellung zeigen</span></label>
-    <div class="btnbar"><button class="d" id="fDel">Löschen</button><button class="p" id="fOk">Fertig</button></div>`, (c) => {
+    <label class="row" style="gap:10px"><input type="checkbox" id="fKA" style="width:auto" ${p.aufKA !== false ? 'checked' : ''}><span>Auf der Kostenaufstellung zeigen</span></label>
+    <div class="btnbar"><button class="btn d" id="fDel">${ic('trash-2', 's')}Löschen</button><button class="btn p" id="fOk">Fertig</button></div>`, (c) => {
     $('#fOk', c).addEventListener('click', () => { S.update('fotos', p.id, { text: $('#fText', c).value.trim(), aufKA: $('#fKA', c).checked }); closeSheet(); });
     $('#fDel', c).addEventListener('click', () => { if (confirm('Foto löschen?')) { S.remove('fotos', p.id); closeSheet(); } });
   });
@@ -555,22 +607,29 @@ function bildKlein(file, maxSide, maxLen, type = 'image/jpeg') {
 }
 
 // ---------- Kostenaufstellung ----------
-function kaHtml(a, f, k, s, set, bilder, arbRows, teilRows) {
+function kaHtml(a, f, k, s, set, bilder) {
+  let pos = 0;
+  const arbRows = (a.arbeit || []).filter((x) => num(x.std)).map((x) =>
+    `<tr class="z"><td class="pos">${++pos}</td><td>${esc(x.text || 'Arbeitszeit')}</td><td class="n">${fmtNum(x.std)} h</td><td class="n">${eur(x.satz)}</td><td class="n">${eur(num(x.std) * num(x.satz))}</td></tr>`).join('');
+  const teilRows = (a.teile || []).filter((x) => x.name || num(x.preis)).map((x) =>
+    `<tr class="z"><td class="pos">${++pos}</td><td>${esc(x.name)}</td><td class="n">${fmtNum(x.menge)}</td><td class="n">${eur(x.preis)}</td><td class="n">${eur(num(x.menge) * num(x.preis))}</td></tr>`).join('');
+  const kontakt = [set.adresse, set.telefon, set.email].filter(Boolean);
+  const fc = (a.fehlercodes || []).filter((x) => x.code);
   return `<div class="ka">
-    <div class="kh">
+    <div class="khead">
       <div class="kfirm"><span class="emblem">${set.logo ? `<img src="${set.logo}" alt="">` : EMBLEM_IMG}</span>
-        <div><b>${esc(set.firma.toUpperCase())}</b><div>${esc(set.zusatz)}</div>
-        <div style="color:#555;font-size:12px;white-space:pre-line">${esc([set.adresse, set.telefon, set.email].filter(Boolean).join('\n'))}</div></div></div>
-      <div class="kttl"><h1>KOSTENAUFSTELLUNG</h1>
-        <div>Nr. <b>${esc(a.kaNr)}</b></div><div>Datum: ${fmtDate(a.kaDatum || today())}</div>
-        ${a.datum ? `<div>Leistungsdatum: ${fmtDate(a.datum)}</div>` : ''}</div>
+        <div><b>${esc(set.firma.toUpperCase())}</b><div class="z">${esc(set.zusatz)}</div>
+          ${kontakt.length ? `<div class="c">${kontakt.map((x) => esc(x).replace(/\n/g, '<br>')).join('<br>')}</div>` : ''}</div></div>
+      <div class="kttl"><h1>Kostenaufstellung</h1><span class="knr">Nr. ${esc(a.kaNr)}</span>
+        <div class="dt">Datum: ${fmtDate(a.kaDatum || today())}${a.datum ? `<br>Leistungsdatum: ${fmtDate(a.datum)}` : ''}</div></div>
     </div>
-    <div class="kcols">
-      <div><h4>Kunde</h4>${k ? `<b>${esc(k.name)}</b><div style="white-space:pre-line">${esc([k.adresse, k.telefon].filter(Boolean).join('\n'))}</div>` : '–'}</div>
-      <div><h4>Fahrzeug</h4>${f ? `<b>${esc(fzName(f))}</b><div>${f.kennzeichen ? 'Kennzeichen: ' + esc(f.kennzeichen) : ''}</div>
-        ${f.fin ? `<div>FIN: ${esc(f.fin)}</div>` : ''}${a.km ? `<div>km-Stand: ${Number(a.km).toLocaleString('de-AT')} km</div>` : ''}` : '–'}</div>
+    <div class="kboxes">
+      <div class="kbox"><div class="lbl">Kunde</div>${k ? `<b>${esc(kName(k))}</b>
+        ${k.adresse ? `<div>${esc(k.adresse).replace(/\n/g, '<br>')}</div>` : ''}${k.telefon ? `<div>${esc(k.telefon)}</div>` : ''}` : '–'}</div>
+      <div class="kbox"><div class="lbl">Fahrzeug</div>${f ? `<div class="fz">${badgeKa(f)}<div><b>${esc(fzName(f))}</b>${f.kennzeichen ? `<div>${plate(f)}</div>` : ''}</div></div>
+        <div style="margin-top:6px">${f.fin ? `FIN: ${esc(f.fin)}<br>` : ''}${a.km ? `km-Stand: ${Number(a.km).toLocaleString('de-AT')} km` : ''}</div>` : '–'}</div>
     </div>
-    ${a.beschreibung ? `<div><h4 style="margin:0 0 4px;font-size:11px;color:#777;text-transform:uppercase;letter-spacing:1px">Auftrag</h4>${esc(a.beschreibung)}</div>` : ''}
+    ${a.beschreibung ? `<div class="klbl">Auftrag</div><div class="kauf">${esc(a.beschreibung)}</div>` : ''}
     <table>
       <thead><tr><th>Pos</th><th>Beschreibung</th><th class="n">Menge</th><th class="n">Einzelpreis</th><th class="n">Betrag</th></tr></thead>
       <tbody>
@@ -585,10 +644,10 @@ function kaHtml(a, f, k, s, set, bilder, arbRows, teilRows) {
       ${s.ustSatz ? `<div><span>Netto</span><span>${eur(s.netto)}</span></div><div><span>USt ${fmtNum(s.ustSatz)} %</span><span>${eur(s.ust)}</span></div>` : ''}
       <div class="g"><span>Gesamt</span><span>${eur(s.gesamt)}</span></div>
     </div>
-    ${(a.fehlercodes || []).filter((x) => x.code).length ? `<h5>Ausgelesene Fehlercodes</h5>
-      <div>${a.fehlercodes.filter((x) => x.code).map((x) => `<div><b>${esc(x.code)}</b> ${esc(x.text)}</div>`).join('')}</div>` : ''}
-    ${bilder.length ? `<h5>Fotos</h5><div class="kph">${bilder.map((p) => `<figure><img src="${p.data}" alt=""><figcaption>${esc(p.text || '')}</figcaption></figure>`).join('')}</div>` : ''}
-    <div class="kfoot">${s.ustSatz ? '' : esc(set.ustHinweis) + '<br>'}${esc(set.fusstext)}</div>
+    ${fc.length ? `<h5>Ausgelesene Fehlercodes</h5><div class="kfc">${fc.map((x) => `<div><b>${esc(x.code)}</b> ${esc(x.text)}</div>`).join('')}</div>` : ''}
+    ${bilder.length ? `<h5>Fotos</h5><div class="kph">${bilder.map((p) => `<figure><div class="kimg" style="background-image:url('${p.data}')"></div><figcaption>${esc(p.text || '')}</figcaption></figure>`).join('')}</div>` : ''}
+    <div class="kfoot"><div>${s.ustSatz ? '' : esc(set.ustHinweis) + '<br>'}${esc(set.fusstext)}</div>
+      <div class="r">${esc([set.firma, set.telefon, set.email].filter(Boolean).join(' · '))}</div></div>
   </div>`;
 }
 function naechsteNr() {
@@ -605,25 +664,25 @@ function kostenaufstellung(a) {
   const f = byId('fahrzeuge', a.fahrzeugId), k = byId('kunden', a.kundeId);
   const s = summen(a), set = st();
   const bilder = fotos.filter((p) => p.aufKA !== false);
-  let pos = 0;
-  const arbRows = (a.arbeit || []).filter((x) => num(x.std)).map((x) =>
-    `<tr><td>${++pos}</td><td>${esc(x.text || 'Arbeitszeit')}</td><td class="n">${fmtNum(x.std)} h</td><td class="n">${eur(x.satz)}</td><td class="n">${eur(num(x.std) * num(x.satz))}</td></tr>`).join('');
-  const teilRows = (a.teile || []).filter((x) => x.name || num(x.preis)).map((x) =>
-    `<tr><td>${++pos}</td><td>${esc(x.name)}</td><td class="n">${fmtNum(x.menge)}</td><td class="n">${eur(x.preis)}</td><td class="n">${eur(num(x.menge) * num(x.preis))}</td></tr>`).join('');
-  $('#printArea').innerHTML = kaHtml(a, f, k, s, set, bilder, arbRows, teilRows);
+  $('#printArea').innerHTML = kaHtml(a, f, k, s, set, bilder);
   $('#kaView').classList.remove('hidden');
+  $('#kaView').scrollTop = 0;
   document.title = `Kostenaufstellung ${a.kaNr}`;
   kaAktuell = { a, f, k, s, html: $('#printArea').innerHTML };
   pdfVorbereiten();
 }
 $('#kaClose').addEventListener('click', () => { $('#kaView').classList.add('hidden'); applyBrand(); kaAktuell = null; pdfFertig = null; });
 $('#kaPrint').addEventListener('click', () => {
-  try { window.print(); } catch (e) { alert('Drucken geht hier nicht. Bitte „📄 PDF“ verwenden und die PDF drucken.'); }
+  try { window.print(); } catch (e) { alert('Drucken geht hier nicht. Bitte „PDF“ verwenden und die PDF drucken.'); }
 });
 
 // ---------- PDF und WhatsApp ----------
 let kaAktuell = null, pdfFertig = null, pdfLauf = 0;
 const pdfName = (a) => `Kostenaufstellung-${a.kaNr}.pdf`;
+const pdfKnopf = (bereit) => {
+  $('#kaPdf').disabled = !bereit; $('#kaWa').disabled = !bereit;
+  $('#kaPdf .lbl').textContent = bereit ? 'PDF' : 'PDF …';
+};
 
 function ladeHtml2pdf() {
   if (window.html2pdf) return Promise.resolve();
@@ -639,18 +698,16 @@ function ladeHtml2pdf() {
 async function pdfVorbereiten() {
   const lauf = ++pdfLauf;
   pdfFertig = null;
-  $('#kaPdf').disabled = true; $('#kaWa').disabled = true;
-  $('#kaPdf').textContent = '⏳ PDF …';
+  pdfKnopf(false);
   try {
     await ladeHtml2pdf();
-    // Bilder vorab dekodieren, dann aus dem HTML-Text eine A4-PDF bauen
     const tmp = document.createElement('div'); tmp.innerHTML = kaAktuell.html;
     await Promise.all([...tmp.querySelectorAll('img')].map((i) => (i.decode ? i.decode().catch(() => {}) : 0)));
     const html = kaAktuell.html.replace('<div class="ka">', '<div class="ka pdf">');
     const worker = html2pdf().set({
       margin: [8, 0, 10, 0],
       filename: pdfName(kaAktuell.a),
-      image: { type: 'jpeg', quality: 0.9 },
+      image: { type: 'jpeg', quality: 0.92 },
       html2canvas: { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 794 },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak: { mode: ['avoid-all'] }
@@ -673,11 +730,9 @@ async function pdfVorbereiten() {
     const blob = pdf.output('blob');
     if (lauf !== pdfLauf || !kaAktuell) return;
     pdfFertig = new File([blob], pdfName(kaAktuell.a), { type: 'application/pdf' });
-    $('#kaPdf').textContent = '📄 PDF';
-    $('#kaPdf').disabled = false; $('#kaWa').disabled = false;
+    pdfKnopf(true);
   } catch (e) {
-    $('#kaPdf').textContent = '📄 PDF';
-    $('#kaPdf').disabled = false; $('#kaWa').disabled = false;
+    pdfKnopf(true);
     alert('PDF konnte nicht erstellt werden: ' + e.message);
   }
 }
@@ -710,22 +765,23 @@ function waNummer(tel) {
   return d.replace(/\D/g, '');
 }
 function waText(x) {
-  const set = st();
-  const vor = x.k && x.k.name ? x.k.name.trim().split(/\s+/)[0] : '';
+  const vor = x.k && x.k.vorname ? x.k.vorname.trim() : '';
   const fz = x.f ? `${fzName(x.f)}${x.f.kennzeichen ? ' (' + x.f.kennzeichen + ')' : ''}` : '';
-  return `Hallo${vor ? ' ' + vor : ''}, anbei die Kostenaufstellung Nr. ${x.a.kaNr}${fz ? ' für Ihren ' + fz : ''}.\nGesamt: ${eur(x.s.gesamt)}\n\nLiebe Grüße\n${set.firma}`;
+  return `Hallo${vor ? ' ' + vor : ''}, anbei die Kostenaufstellung Nr. ${x.a.kaNr}${fz ? ' für Ihren ' + fz : ''}.`;
 }
 
 $('#kaWa').addEventListener('click', () => {
   const x = kaAktuell; if (!x) return;
   const nr = waNummer(x.k && x.k.telefon);
-  const vor = x.k && x.k.name ? x.k.name.trim().split(/\s+/)[0] : 'Kunde';
+  const wen = x.k ? (x.k.vorname || kName(x.k)) : 'Kunde';
   openSheet(`<h2>Per WhatsApp senden</h2>
-    <label class="f">Nachricht (kannst du ändern)<textarea id="waT" rows="6">${esc(waText(x))}</textarea></label>
-    <button class="wa" id="waPdf">📎 Mit PDF senden – Kontakt in WhatsApp wählen</button>
-    ${nr ? `<button class="s" id="waDirekt">💬 Nur Nachricht direkt an ${esc(vor)} (${esc(x.k.telefon)})</button>`
-      : '<div class="mut">Tipp: Beim Kunden eine Telefonnummer eintragen, dann kannst du die Nachricht auch direkt an ihn öffnen.</div>'}
-    <button class="s" id="waAbb">Abbrechen</button>`, (c) => {
+    <label class="f">Nachricht<textarea id="waT" rows="3">${esc(waText(x))}</textarea></label>
+    ${x.k && !x.k.vorname ? '<div class="hint">Beim Kunden ist noch kein Vorname eingetragen – dann steht hier nur „Hallo“.</div>' : ''}
+    <button class="btn wa" id="waPdf">${ic('send', 's')}Mit PDF senden</button>
+    <div class="mut" style="margin-top:-4px">WhatsApp öffnet sich mit der PDF – dort nur noch den Kunden antippen.</div>
+    ${nr ? `<button class="btn s" id="waDirekt">${ic('message-circle', 's')}Nur Nachricht direkt an ${esc(wen)}</button>`
+      : '<div class="mut">Tipp: Beim Kunden eine Telefonnummer eintragen, dann geht die Nachricht auch direkt an ihn.</div>'}
+    <button class="btn s" id="waAbb">Abbrechen</button>`, (c) => {
     $('#waAbb', c).addEventListener('click', closeSheet);
     $('#waPdf', c).addEventListener('click', async () => {
       const text = $('#waT', c).value;
@@ -752,43 +808,43 @@ $('#kaWa').addEventListener('click', () => {
 let fzSuche = '';
 function viewFahrzeuge() {
   $('#main').innerHTML = `
-    <input class="search" id="fSuche" type="search" placeholder="Kennzeichen, Marke, Kunde …" value="${esc(fzSuche)}">
-    <div id="fList"></div>
-    <button class="s full" id="fNeu">+ Fahrzeug anlegen</button>`;
+    ${pageHead('Fahrzeuge', `${DB.fahrzeuge.length} Fahrzeuge`, `<button class="btn-add" id="fNeu">${ic('plus', 's')}Neu</button>`)}
+    ${searchBox('fSuche', 'Kennzeichen, Marke, Kunde …', fzSuche)}
+    <div id="fList" class="list"></div>`;
   $('#fSuche').addEventListener('input', (e) => { fzSuche = e.target.value; listFz(); });
   $('#fNeu').addEventListener('click', () => fahrzeugSheet());
   listFz();
 }
 function listFz() {
   const q = norm(fzSuche);
-  const list = DB.fahrzeuge.filter((f) => { const k = byId('kunden', f.kundeId); return !q || norm([f.kennzeichen, f.marke, f.modell, f.fin, k && k.name].join(' ')).includes(q); })
+  const list = DB.fahrzeuge.filter((f) => { const k = byId('kunden', f.kundeId); return !q || norm([f.kennzeichen, f.marke, f.modell, f.fin, kName(k)].join(' ')).includes(q); })
     .sort((a, b) => fzName(a).localeCompare(fzName(b), 'de'));
   $('#fList').innerHTML = list.map((f) => {
     const k = byId('kunden', f.kundeId);
     const auf = DB.auftraege.filter((a) => a.fahrzeugId === f.id).sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
-    return `<a class="item" href="#/fahrzeug/${f.id}"><div class="t">${esc(fzName(f))}</div>
-      <div class="s2">${plate(f)} ${esc(k ? k.name : '')}</div>
-      <div class="r"><div class="mut">${auf.length} Auftr.</div><div class="mut">${auf[0] ? 'zuletzt ' + fmtDate(auf[0].datum) : ''}</div></div></a>`;
-  }).join('') || `<div class="empty">Keine Fahrzeuge.</div>`;
+    return `<a class="item" href="#/fahrzeug/${f.id}">${badge(f)}
+      <div><div class="t">${esc(fzName(f))}</div><div class="s2">${plate(f)}${k ? `<span>${esc(kName(k))}</span>` : ''}</div></div>
+      <div class="r"><span class="mut">${auf.length} Auftr.</span><span class="mut">${auf[0] ? fmtDate(auf[0].datum) : ''}</span></div></a>`;
+  }).join('') || emptyBox('car', 'Keine Fahrzeuge.');
 }
 function fahrzeugSheet(f) {
   f = f || {};
   openSheet(`<h2>${f.id ? 'Fahrzeug bearbeiten' : 'Neues Fahrzeug'}</h2>
-    <select id="eK"><option value="">– Kunde wählen –</option>${[...DB.kunden].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((k) => `<option value="${k.id}" ${f.kundeId === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}<option value="__neu">+ Neuer Kunde …</option></select>
-    <input id="eKN" class="hidden" placeholder="Name neuer Kunde">
-    <div class="row"><input id="eMa" placeholder="Marke" value="${esc(f.marke || '')}"><input id="eMo" placeholder="Modell" value="${esc(f.modell || '')}"></div>
-    <div class="row"><input id="eKz" placeholder="Kennzeichen" value="${esc(f.kennzeichen || '')}" style="text-transform:uppercase"><input id="eKm" type="number" inputmode="numeric" placeholder="km-Stand" value="${f.km ?? ''}"></div>
+    <select id="eK"><option value="">Kunde wählen …</option>${kundenSortiert().map((k) => `<option value="${k.id}" ${f.kundeId === k.id ? 'selected' : ''}>${esc(kName(k))}</option>`).join('')}<option value="__neu">+ Neuer Kunde …</option></select>
+    <div id="eKN" class="hidden">${kundeFelder(null, 'eKn')}</div>
+    <div class="grid2"><input id="eMa" placeholder="Marke" value="${esc(f.marke || '')}"><input id="eMo" placeholder="Modell" value="${esc(f.modell || '')}"></div>
+    <div class="grid2"><input id="eKz" placeholder="Kennzeichen" value="${esc(f.kennzeichen || '')}" style="text-transform:uppercase"><input id="eKm" type="number" inputmode="numeric" placeholder="km-Stand" value="${f.km ?? ''}"></div>
     <input id="eFin" placeholder="FIN (Fahrgestellnummer)" value="${esc(f.fin || '')}" style="text-transform:uppercase">
-    <div class="row"><input id="eBj" placeholder="Baujahr / Erstzulassung" value="${esc(f.baujahr || '')}"><input id="eMot" placeholder="Motorcode (z. B. CAGA)" value="${esc(f.motor || '')}"></div>
+    <div class="grid2"><input id="eBj" placeholder="Baujahr / EZ" value="${esc(f.baujahr || '')}"><input id="eMot" placeholder="Motorcode" value="${esc(f.motor || '')}"></div>
     <textarea id="eNo" rows="2" placeholder="Notiz (z. B. Ölsorte, Reifengröße)">${esc(f.notiz || '')}</textarea>
-    <div class="btnbar"><button class="s" id="eAbb">Abbrechen</button><button class="p" id="eOk">Speichern</button></div>`, (c) => {
+    <div class="btnbar"><button class="btn s" id="eAbb">Abbrechen</button><button class="btn p" id="eOk">Speichern</button></div>`, (c) => {
     $('#eK', c).addEventListener('change', (e) => $('#eKN', c).classList.toggle('hidden', e.target.value !== '__neu'));
     $('#eAbb', c).addEventListener('click', closeSheet);
     $('#eOk', c).addEventListener('click', () => {
       let kundeId = $('#eK', c).value;
       if (kundeId === '__neu') {
-        const name = $('#eKN', c).value.trim(); if (!name) { alert('Bitte Kundennamen eingeben.'); return; }
-        kundeId = S.add('kunden', { name, telefon: '', email: '', adresse: '', notiz: '', erstellt: Date.now() });
+        const kd = leseKunde(c, 'eKn'); if (!kd.name) { alert('Bitte Vor- und Nachnamen eingeben.'); return; }
+        kundeId = S.add('kunden', { ...kd, telefon: '', email: '', adresse: '', notiz: '', erstellt: Date.now() });
       }
       const data = { kundeId: kundeId || null, marke: $('#eMa', c).value.trim(), modell: $('#eMo', c).value.trim(), kennzeichen: $('#eKz', c).value.trim().toUpperCase(),
         km: num($('#eKm', c).value) || null, fin: $('#eFin', c).value.trim().toUpperCase(), baujahr: $('#eBj', c).value.trim(), motor: $('#eMot', c).value.trim().toUpperCase(), notiz: $('#eNo', c).value.trim() };
@@ -799,29 +855,31 @@ function fahrzeugSheet(f) {
 }
 function viewFahrzeug(id) {
   const f = byId('fahrzeuge', id), m = $('#main');
-  if (!f) { m.innerHTML = `<a class="back" href="#/fahrzeuge">‹ Fahrzeuge</a><div class="empty">Fahrzeug nicht gefunden.</div>`; return; }
+  if (!f) { m.innerHTML = back('#/fahrzeuge', 'Fahrzeuge') + emptyBox('triangle-alert', 'Fahrzeug nicht gefunden.'); return; }
   const k = byId('kunden', f.kundeId);
   const auf = DB.auftraege.filter((a) => a.fahrzeugId === id).sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
   const total = auf.reduce((s, a) => s + summen(a).gesamt, 0);
-  m.innerHTML = `<a class="back" href="#/fahrzeuge">‹ Fahrzeuge</a>
-    <div class="card"><h3>${esc(fzName(f))}</h3><div>${plate(f)} ${k ? `<a href="#/kunde/${k.id}">${esc(k.name)}</a>` : '<span class="mut">Kein Kunde</span>'}</div>
-      <div class="kv" style="margin-top:10px">
-        <div><div class="mut">km-Stand</div>${f.km ? Number(f.km).toLocaleString('de-AT') + ' km' : '–'}</div>
-        <div><div class="mut">Baujahr</div>${esc(f.baujahr || '–')}</div>
-        <div><div class="mut">FIN</div><span style="word-break:break-all">${esc(f.fin || '–')}</span></div>
-        <div><div class="mut">Motorcode</div>${esc(f.motor || '–')}</div>
+  m.innerHTML = `${back('#/fahrzeuge', 'Fahrzeuge')}
+    <div class="card">
+      <div class="hero">${badge(f, 'lg')}<div><h3>${esc(fzName(f))}</h3>
+        <div class="meta">${plate(f)}${k ? `<a href="#/kunde/${k.id}">${esc(kName(k))}</a>` : '<span>Kein Kunde</span>'}</div></div></div>
+      <div class="facts">
+        <div><small>km-Stand</small>${f.km ? Number(f.km).toLocaleString('de-AT') + ' km' : '–'}</div>
+        <div><small>Baujahr / EZ</small>${esc(f.baujahr || '–')}</div>
+        <div><small>FIN</small>${esc(f.fin || '–')}</div>
+        <div><small>Motorcode</small>${esc(f.motor || '–')}</div>
       </div>
-      ${f.notiz ? `<p class="mut" style="white-space:pre-line">${esc(f.notiz)}</p>` : ''}
-      <div class="btnbar" style="margin-top:10px"><button class="s" id="fEdit">Bearbeiten</button><button class="p" id="fAuf">+ Auftrag</button></div>
+      ${f.notiz ? `<p class="mut" style="white-space:pre-line;margin:12px 0 0">${esc(f.notiz)}</p>` : ''}
+      <div class="btnbar" style="margin-top:14px"><button class="btn s" id="fEdit">${ic('pencil', 's')}Bearbeiten</button><button class="btn p" id="fAuf">${ic('plus', 's')}Auftrag</button></div>
     </div>
-    <div class="card"><h2>Historie · ${auf.length} Aufträge · ${eur(total)}</h2>
-      ${auf.map((a) => `<a class="hist item" href="#/auftrag/${a.id}" style="border-left:3px solid var(--or)">
-        <div class="t" style="font-size:14px">${fmtDate(a.datum)}${a.km ? ' · ' + Number(a.km).toLocaleString('de-AT') + ' km' : ''}</div>
-        <div class="s2">${esc(a.beschreibung || '')}</div>
-        <div class="s2">${esc([...(a.arbeit || []).map((x) => x.text), ...(a.teile || []).map((x) => x.name)].filter(Boolean).join(', ').slice(0, 140))}</div>
-        <div class="r"><span class="badge st-${a.status}">${STATUS[a.status]}</span><div class="amt">${eur(summen(a).gesamt)}</div></div></a>`).join('') || '<div class="mut">Noch keine Aufträge.</div>'}
+    <div class="card">${cardHead('history', 'Historie', `<span class="mut">${auf.length} · ${eur(total)}</span>`)}
+      <div class="list">${auf.map((a) => `<a class="item hist" href="#/auftrag/${a.id}" style="grid-template-columns:minmax(0,1fr) auto">
+        <div><div class="t" style="font-size:15px">${fmtDate(a.datum)}${a.km ? ' · ' + Number(a.km).toLocaleString('de-AT') + ' km' : ''}</div>
+          <div class="s2">${esc(a.beschreibung || '')}</div>
+          <div class="d2">${esc([...(a.arbeit || []).map((x) => x.text), ...(a.teile || []).map((x) => x.name)].filter(Boolean).join(', '))}</div></div>
+        <div class="r">${statusChip(a.status)}<div class="amt">${eur(summen(a).gesamt)}</div></div></a>`).join('') || '<div class="mut">Noch keine Aufträge.</div>'}</div>
     </div>
-    <button class="d full" id="fDel">Fahrzeug löschen</button>`;
+    <button class="btn d full" id="fDel">${ic('trash-2', 's')}Fahrzeug löschen</button>`;
   $('#fEdit').addEventListener('click', () => fahrzeugSheet(f));
   $('#fAuf').addEventListener('click', () => neuerAuftrag(f.id));
   $('#fDel').addEventListener('click', () => {
@@ -836,34 +894,35 @@ function viewFahrzeug(id) {
 // ==========================================================
 let kSuche = '';
 function viewKunden() {
-  $('#main').innerHTML = `<input class="search" id="kSuche" type="search" placeholder="Kunde suchen …" value="${esc(kSuche)}">
-    <div id="kList"></div><button class="s full" id="kNeu">+ Kunde anlegen</button>`;
+  $('#main').innerHTML = `
+    ${pageHead('Kunden', `${DB.kunden.length} Kunden`, `<button class="btn-add" id="kNeu">${ic('plus', 's')}Neu</button>`)}
+    ${searchBox('kSuche', 'Kunde suchen …', kSuche)}
+    <div id="kList" class="list"></div>`;
   $('#kSuche').addEventListener('input', (e) => { kSuche = e.target.value; listK(); });
   $('#kNeu').addEventListener('click', () => kundeSheet());
   listK();
 }
 function listK() {
   const q = norm(kSuche);
-  $('#kList').innerHTML = DB.kunden.filter((k) => !q || norm([k.name, k.telefon, k.email].join(' ')).includes(q))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de')).map((k) => {
-      const fz = DB.fahrzeuge.filter((f) => f.kundeId === k.id);
-      const offen = DB.auftraege.filter((a) => a.kundeId === k.id && a.status === 'fertig').reduce((s, a) => s + summen(a).gesamt, 0);
-      return `<a class="item" href="#/kunde/${k.id}"><div class="t">${esc(k.name)}</div>
-        <div class="s2">${fz.map((f) => plate(f) || esc(fzName(f))).join(' ')}</div>
-        <div class="r">${offen ? `<div class="low">${eur(offen)} offen</div>` : ''}<div class="mut">${esc(k.telefon || '')}</div></div></a>`;
-    }).join('') || `<div class="empty">Keine Kunden.</div>`;
+  $('#kList').innerHTML = kundenSortiert().filter((k) => !q || norm([kName(k), k.telefon, k.email].join(' ')).includes(q)).map((k) => {
+    const fz = DB.fahrzeuge.filter((f) => f.kundeId === k.id);
+    const offen = DB.auftraege.filter((a) => a.kundeId === k.id && a.status === 'fertig').reduce((s, a) => s + summen(a).gesamt, 0);
+    return `<a class="item" href="#/kunde/${k.id}">${avatar(k)}
+      <div><div class="t">${esc(kName(k))}</div><div class="s2">${fz.map((f) => plate(f) || `<span>${esc(fzName(f))}</span>`).join('')}${!fz.length && k.telefon ? `<span>${esc(k.telefon)}</span>` : ''}</div></div>
+      <div class="r">${offen ? `<span class="low">${eur(offen)} offen</span>` : ''}${!k.vorname ? '<span class="mut" style="font-size:12px">Vorname fehlt</span>' : ''}</div></a>`;
+  }).join('') || emptyBox('users', 'Keine Kunden.');
 }
 function kundeSheet(k) {
   k = k || {};
   openSheet(`<h2>${k.id ? 'Kunde bearbeiten' : 'Neuer Kunde'}</h2>
-    <input id="kN" placeholder="Name" value="${esc(k.name || '')}">
-    <div class="row"><input id="kT" type="tel" placeholder="Telefon" value="${esc(k.telefon || '')}"><input id="kE" type="email" placeholder="E-Mail" value="${esc(k.email || '')}"></div>
+    ${kundeFelder(k, 'k')}
+    <div class="grid2"><input id="kT" type="tel" placeholder="Telefon" value="${esc(k.telefon || '')}"><input id="kE" type="email" placeholder="E-Mail" value="${esc(k.email || '')}"></div>
     <textarea id="kA" rows="2" placeholder="Adresse">${esc(k.adresse || '')}</textarea>
     <textarea id="kNo" rows="2" placeholder="Notiz">${esc(k.notiz || '')}</textarea>
-    <div class="btnbar"><button class="s" id="kAbb">Abbrechen</button><button class="p" id="kOk">Speichern</button></div>`, (c) => {
+    <div class="btnbar"><button class="btn s" id="kAbb">Abbrechen</button><button class="btn p" id="kOk">Speichern</button></div>`, (c) => {
     $('#kAbb', c).addEventListener('click', closeSheet);
     $('#kOk', c).addEventListener('click', () => {
-      const data = { name: $('#kN', c).value.trim(), telefon: $('#kT', c).value.trim(), email: $('#kE', c).value.trim(), adresse: $('#kA', c).value.trim(), notiz: $('#kNo', c).value.trim() };
+      const data = { ...leseKunde(c, 'k'), telefon: $('#kT', c).value.trim(), email: $('#kE', c).value.trim(), adresse: $('#kA', c).value.trim(), notiz: $('#kNo', c).value.trim() };
       if (!data.name) { alert('Bitte einen Namen eingeben.'); return; }
       if (k.id) S.update('kunden', k.id, data); else { const id = S.add('kunden', { ...data, erstellt: Date.now() }); location.hash = '#/kunde/' + id; }
       closeSheet();
@@ -872,18 +931,21 @@ function kundeSheet(k) {
 }
 function viewKunde(id) {
   const k = byId('kunden', id), m = $('#main');
-  if (!k) { m.innerHTML = `<a class="back" href="#/kunden">‹ Kunden</a><div class="empty">Kunde nicht gefunden.</div>`; return; }
+  if (!k) { m.innerHTML = back('#/kunden', 'Kunden') + emptyBox('triangle-alert', 'Kunde nicht gefunden.'); return; }
   const fz = DB.fahrzeuge.filter((f) => f.kundeId === id);
   const auf = DB.auftraege.filter((a) => a.kundeId === id).sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
-  m.innerHTML = `<a class="back" href="#/kunden">‹ Kunden</a>
-    <div class="card"><h3>${esc(k.name)}</h3>
-      <div class="mut" style="white-space:pre-line">${esc([k.adresse, k.email].filter(Boolean).join('\n'))}</div>
-      ${k.notiz ? `<p class="mut">${esc(k.notiz)}</p>` : ''}
-      <div class="btnbar" style="margin-top:10px">${k.telefon ? `<a class="mini" style="text-align:center;padding:10px" href="tel:${esc(k.telefon)}">📞 ${esc(k.telefon)}</a>` : ''}<button class="s" id="kEdit">Bearbeiten</button></div></div>
-    <div class="card"><h2>Fahrzeuge</h2>${fz.map((f) => `<a class="item" href="#/fahrzeug/${f.id}"><div class="t">${esc(fzName(f))}</div><div class="s2">${plate(f)}</div></a>`).join('') || '<div class="mut">Keine Fahrzeuge.</div>'}</div>
-    <div class="card"><h2>Aufträge</h2>${auf.map((a) => `<a class="item" href="#/auftrag/${a.id}"><div class="t" style="font-size:14px">${fmtDate(a.datum)} · ${esc(fzName(byId('fahrzeuge', a.fahrzeugId)))}</div>
-      <div class="s2">${esc(a.beschreibung || '')}</div><div class="r"><span class="badge st-${a.status}">${STATUS[a.status]}</span><div class="amt">${eur(summen(a).gesamt)}</div></div></a>`).join('') || '<div class="mut">Keine Aufträge.</div>'}</div>
-    <button class="d full" id="kDel">Kunde löschen</button>`;
+  m.innerHTML = `${back('#/kunden', 'Kunden')}
+    <div class="card">
+      <div class="hero">${avatar(k).replace('class="brand av"', 'class="brand av lg"')}<div><h3>${esc(kName(k))}</h3>
+        <div class="meta">${esc(k.email || '')}</div></div></div>
+      ${!k.vorname ? '<div class="hint" style="margin-top:12px">Vorname fehlt – bitte unter „Bearbeiten“ eintragen, er wird für die WhatsApp-Anrede verwendet.</div>' : ''}
+      ${k.adresse ? `<div class="facts" style="grid-template-columns:1fr"><div><small>Adresse</small>${esc(k.adresse).replace(/\n/g, '<br>')}</div></div>` : ''}
+      ${k.notiz ? `<p class="mut" style="margin:12px 0 0">${esc(k.notiz)}</p>` : ''}
+      <div class="btnbar" style="margin-top:14px">${k.telefon ? `<a class="btn s" href="tel:${esc(k.telefon)}">${ic('phone', 's')}${esc(k.telefon)}</a>` : ''}<button class="btn s" id="kEdit">${ic('pencil', 's')}Bearbeiten</button></div>
+    </div>
+    <div class="card">${cardHead('car', 'Fahrzeuge')}<div class="list">${fz.map((f) => `<a class="item" href="#/fahrzeug/${f.id}" style="grid-template-columns:auto minmax(0,1fr)">${badge(f)}<div><div class="t">${esc(fzName(f))}</div><div class="s2">${plate(f)}</div></div></a>`).join('') || '<div class="mut">Keine Fahrzeuge.</div>'}</div></div>
+    <div class="card">${cardHead('wrench', 'Aufträge')}<div class="list">${auf.map((a) => auftragItem(a, false)).join('') || '<div class="mut">Keine Aufträge.</div>'}</div></div>
+    <button class="btn d full" id="kDel">${ic('trash-2', 's')}Kunde löschen</button>`;
   $('#kEdit').addEventListener('click', () => kundeSheet(k));
   $('#kDel').addEventListener('click', () => {
     if (!confirm(fz.length || auf.length ? 'Kunde löschen? Fahrzeuge und Aufträge bleiben erhalten, verlieren aber die Zuordnung.' : 'Kunde löschen?')) return;
@@ -898,19 +960,19 @@ let lSuche = '', lFilter = 'alle';
 function viewLager() {
   const nach = DB.artikel.filter((x) => num(x.mindest) > 0 && num(x.bestand) <= num(x.mindest));
   $('#main').innerHTML = `
-    <input class="search" id="lSuche" type="search" placeholder="Teil oder Material suchen …" value="${esc(lSuche)}">
-    <div class="filters"><button data-f="alle" class="${lFilter === 'alle' ? 'on' : ''}">Alle (${DB.artikel.length})</button>
-      <button data-f="nach" class="${lFilter === 'nach' ? 'on' : ''}">Nachbestellen (${nach.length})</button></div>
-    <div id="lList"></div>
-    <button class="s full" id="lNeu">+ Teil / Material anlegen</button>
-    <details class="card" style="margin-top:12px"><summary>Teile aus Liste importieren (CSV)</summary>
+    ${pageHead('Lager', `${DB.artikel.length} Teile & Materialien`, `<button class="btn-add" id="lNeu">${ic('plus', 's')}Neu</button>`)}
+    ${searchBox('lSuche', 'Teil oder Material suchen …', lSuche)}
+    <div class="seg"><button data-f="alle" class="${lFilter === 'alle' ? 'on' : ''}">Alle<span class="n">${DB.artikel.length}</span></button>
+      <button data-f="nach" class="${lFilter === 'nach' ? 'on' : ''}">Nachbestellen<span class="n">${nach.length}</span></button></div>
+    <div id="lList" class="list"></div>
+    <details class="card" style="margin-top:14px"><summary>${ic('upload', 's')}Teile aus Liste importieren (CSV)</summary>
       <p class="mut">Eine Zeile pro Teil: <b>Name;Preis;Menge;Lieferant;Artikelnummer;Einkaufspreis</b>. Vorhandene Teile werden ergänzt: Die Menge kommt zum Bestand dazu, der Preis wird aktualisiert.</p>
       <input type="file" id="lFile" accept=".csv,text/csv,text/plain">
-      <textarea id="lCsv" rows="4" placeholder="Seilfett 400 ml;12,90;2;Würth;0893 107" style="margin-top:8px"></textarea>
-      <div class="row" style="margin-top:8px"><button class="p" id="lImp">Importieren</button><span class="mut" id="lMsg"></span></div>
+      <textarea id="lCsv" rows="4" placeholder="Seilfett 400 ml;12,90;2;Würth;0893 107" style="margin-top:10px"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn p fix" id="lImp">Importieren</button><span class="mut" id="lMsg"></span></div>
     </details>`;
   $('#lSuche').addEventListener('input', (e) => { lSuche = e.target.value; listL(); });
-  $$('.filters button').forEach((b) => b.addEventListener('click', () => { lFilter = b.dataset.f; viewLager(); }));
+  $$('.seg button').forEach((b) => b.addEventListener('click', () => { lFilter = b.dataset.f; viewLager(); }));
   $('#lNeu').addEventListener('click', () => artikelSheet());
   $('#lFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('#lCsv').value = await f.text(); });
   $('#lImp').addEventListener('click', () => { $('#lMsg').textContent = importCsv($('#lCsv').value); $('#lCsv').value = ''; });
@@ -923,10 +985,10 @@ function listL() {
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   $('#lList').innerHTML = list.map((x) => {
     const low = num(x.mindest) > 0 && num(x.bestand) <= num(x.mindest);
-    return `<button class="item" style="width:100%;text-align:left" data-art="${x.id}"><div class="t">${esc(x.name)}</div>
-      <div class="s2">${esc([x.lieferant, x.artNr].filter(Boolean).join(' · '))}</div>
-      <div class="r"><div class="amt" style="margin:0">${eur(x.preis)}</div><div class="${low ? 'low' : 'mut'}">${fmtNum(x.bestand || 0)} ${esc(x.einheit || 'Stk')}${low ? ' ⚠' : ''}</div></div></button>`;
-  }).join('') || `<div class="empty">${lFilter === 'nach' ? 'Nichts nachzubestellen.' : 'Noch keine Teile. Preise, die du in Aufträgen einträgst, landen automatisch hier.'}</div>`;
+    return `<button class="item" data-art="${x.id}"><span class="brand" style="background:var(--s3);color:${low ? 'var(--red)' : 'var(--mut)'}">${ic(low ? 'triangle-alert' : 'box')}</span>
+      <div><div class="t">${esc(x.name)}</div><div class="s2">${esc([x.lieferant, x.artNr].filter(Boolean).join(' · ') || 'Preis für Kunden')}</div></div>
+      <div class="r"><div class="amt">${eur(x.preis)}</div><span class="${low ? 'low' : 'mut'}" style="font-size:13px">${fmtNum(x.bestand || 0)} ${esc(x.einheit || 'Stk')}</span></div></button>`;
+  }).join('') || emptyBox('package', lFilter === 'nach' ? 'Nichts nachzubestellen.' : 'Noch keine Teile. Preise, die du in Aufträgen einträgst, landen automatisch hier.');
   $$('[data-art]', $('#lList')).forEach((b) => b.addEventListener('click', () => artikelSheet(byId('artikel', b.dataset.art))));
 }
 function artikelSheet(x) {
@@ -935,15 +997,15 @@ function artikelSheet(x) {
   const verw = x.id ? DB.auftraege.filter((a) => (a.teile || []).some((t) => norm(t.name) === norm(x.name))).length : 0;
   openSheet(`<h2>${x.id ? 'Teil / Material' : 'Neues Teil / Material'}</h2>
     <input id="aN" placeholder="Name (z. B. Seilfett 400 ml)" value="${esc(x.name || '')}">
-    <div class="row"><label class="f">Preis für Kunden €<input id="aP" inputmode="decimal" value="${x.preis ? fmtNum(x.preis) : ''}"></label>
+    <div class="grid2"><label class="f">Preis für Kunden €<input id="aP" inputmode="decimal" value="${x.preis ? fmtNum(x.preis) : ''}"></label>
       <label class="f">Einkauf €<input id="aEk" inputmode="decimal" value="${x.ek ? fmtNum(x.ek) : ''}"></label></div>
-    <div class="row"><label class="f">Bestand<input id="aB" inputmode="decimal" value="${x.bestand != null ? fmtNum(x.bestand) : ''}"></label>
-      <label class="f">Mindestbestand<input id="aM" inputmode="decimal" value="${x.mindest ? fmtNum(x.mindest) : ''}"></label>
-      <label class="f">Einheit<input id="aE" value="${esc(x.einheit || 'Stk')}"></label></div>
-    <div class="row"><input id="aL" placeholder="Lieferant" value="${esc(x.lieferant || '')}"><input id="aNr" placeholder="Artikelnummer" value="${esc(x.artNr || '')}"></div>
+    <div class="grid2"><label class="f">Bestand<input id="aB" inputmode="decimal" value="${x.bestand != null ? fmtNum(x.bestand) : ''}"></label>
+      <label class="f">Mindestbestand<input id="aM" inputmode="decimal" value="${x.mindest ? fmtNum(x.mindest) : ''}"></label></div>
+    <div class="grid2"><label class="f">Einheit<input id="aE" value="${esc(x.einheit || 'Stk')}"></label><label class="f">Lieferant<input id="aL" value="${esc(x.lieferant || '')}"></label></div>
+    <input id="aNr" placeholder="Artikelnummer" value="${esc(x.artNr || '')}">
     ${x.id ? `<div class="mut">In ${verw} Aufträgen verwendet.${(x.historie || []).length > 1 ? ' Preisverlauf: ' + x.historie.map((h) => fmtDate(h.d) + ' ' + eur(h.p)).join(' → ') : ''}</div>
-      <div class="row"><a class="mini fix" target="_blank" rel="noopener" href="https://www.ebay.at/sch/i.html?_nkw=${q}">Auf eBay suchen</a><a class="mini fix" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">Google</a></div>` : ''}
-    <div class="btnbar">${x.id ? '<button class="d" id="aDel">Löschen</button>' : '<button class="s" id="aAbb">Abbrechen</button>'}<button class="p" id="aOk">Speichern</button></div>`, (c) => {
+      <div class="row"><a class="pill fix" target="_blank" rel="noopener" href="https://www.ebay.at/sch/i.html?_nkw=${q}">${ic('shopping-cart', 's')}Auf eBay suchen</a><a class="pill fix" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">${ic('search', 's')}Google</a></div>` : ''}
+    <div class="btnbar">${x.id ? `<button class="btn d" id="aDel">${ic('trash-2', 's')}Löschen</button>` : '<button class="btn s" id="aAbb">Abbrechen</button>'}<button class="btn p" id="aOk">Speichern</button></div>`, (c) => {
     const ek = $('#aEk', c);
     ek.addEventListener('change', () => { if (!$('#aP', c).value && num(ek.value)) $('#aP', c).value = fmtNum(num(ek.value) * (1 + num(st().aufschlag) / 100)); });
     if ($('#aAbb', c)) $('#aAbb', c).addEventListener('click', closeSheet);
@@ -976,7 +1038,9 @@ function importCsv(text) {
     if (art) {
       const patch = { bestand: r2(num(art.bestand) + menge) };
       if (preis && preis !== num(art.preis)) { patch.preis = preis; patch.historie = [...(art.historie || []), { d: today(), p: preis }].slice(-20); }
-      if (p[3]) patch.lieferant = p[3]; if (p[4]) patch.artNr = p[4]; if (ekv) patch.ek = ekv;
+      if (p[3]) patch.lieferant = p[3];
+      if (p[4]) patch.artNr = p[4];
+      if (ekv) patch.ek = ekv;
       S.update('artikel', art.id, patch); akt++;
     } else {
       S.add('artikel', { name: p[0], preis, ek: ekv || null, bestand: menge, mindest: 0, einheit: 'Stk', lieferant: p[3] || '', artNr: p[4] || '', historie: preis ? [{ d: today(), p: preis }] : [], erstellt: Date.now() });
@@ -993,30 +1057,30 @@ function viewEinstellungen() {
   const s = st();
   const f = (k, label, type = 'text', extra = '') => `<label class="f">${label}<input data-s="${k}" type="${type}" value="${esc(s[k] ?? '')}" ${extra}></label>`;
   $('#main').innerHTML = `
-    ${S.mode === 'demo' ? `<div class="card" style="border-color:var(--yel)"><h2 style="color:var(--yel)">Demo-Modus</h2>
-      <p class="mut" style="margin:0">Die Daten liegen nur auf diesem Gerät. Für gemeinsame Daten mit deinem Kollegen wird Firebase eingerichtet.</p></div>` : ''}
-    <div class="card"><h2>Werkstatt</h2><div class="stack">
+    ${pageHead('Einstellungen', '')}
+    ${S.mode === 'demo' ? `<div class="hint" style="margin-bottom:14px"><b>Demo-Modus:</b> Die Daten liegen nur auf diesem Gerät.</div>` : ''}
+    <div class="card">${cardHead('wrench', 'Werkstatt')}<div class="stack">
       ${f('firma', 'Name')}${f('zusatz', 'Zusatz (unter dem Namen)')}
       <label class="f">Adresse<textarea data-s="adresse" rows="2">${esc(s.adresse)}</textarea></label>
-      <div class="row">${f('telefon', 'Telefon', 'tel')}${f('email', 'E-Mail', 'email')}</div>
+      <div class="grid2">${f('telefon', 'Telefon', 'tel')}${f('email', 'E-Mail', 'email')}</div>
     </div></div>
-    <div class="card"><h2>Logo</h2>
+    <div class="card">${cardHead('image', 'Logo')}
       <div class="row"><span class="emblem fix" style="width:64px;height:64px">${s.logo ? `<img src="${s.logo}" alt="">` : EMBLEM}</span>
-        <div class="stack"><label class="mini" style="text-align:center;padding:10px">Eigenes Logo wählen<input type="file" accept="image/*" id="logoIn" hidden></label>
-        ${s.logo ? '<button class="s" id="logoDel">Standard-Zeichen verwenden</button>' : ''}</div></div>
-      <p class="mut">Das Logo erscheint oben in der App und auf der Kostenaufstellung.</p></div>
-    <div class="card"><h2>Kosten</h2><div class="stack">
-      <div class="row">${f('stundensatz', 'Stundensatz €', 'text', 'inputmode="decimal"')}${f('aufschlag', 'Aufschlag auf Einkauf %', 'text', 'inputmode="decimal"')}</div>
+        <div class="stack"><label class="btn s" style="cursor:pointer">${ic('upload', 's')}Eigenes Logo wählen<input type="file" accept="image/*" id="logoIn" hidden></label>
+        ${s.logo ? '<button class="btn s" id="logoDel">Standard-Zeichen verwenden</button>' : ''}</div></div>
+      <p class="mut" style="margin-bottom:0">Das Logo erscheint oben in der App und auf der Kostenaufstellung.</p></div>
+    <div class="card">${cardHead('receipt', 'Kosten')}<div class="stack">
+      <div class="grid2">${f('stundensatz', 'Stundensatz €', 'text', 'inputmode="decimal"')}${f('aufschlag', 'Aufschlag auf Einkauf %', 'text', 'inputmode="decimal"')}</div>
       ${f('ust', 'Umsatzsteuer % (0 = keine)', 'text', 'inputmode="decimal"')}
       ${f('ustHinweis', 'Hinweis, wenn keine Umsatzsteuer')}
       ${f('fusstext', 'Text unten auf der Kostenaufstellung')}
       ${f('mitarbeiter', 'Mitarbeiter (mit Komma getrennt)')}
     </div></div>
-    <div class="card"><h2>Daten sichern</h2>
-      <p class="mut">Speichert Kunden, Fahrzeuge, Aufträge und Lager als Datei auf dein Gerät (ohne Fotos).</p>
-      <button class="s" id="expBtn">Sicherung herunterladen</button></div>
-    ${S.mode !== 'demo' ? '<button class="s full" id="outBtn">Abmelden</button>' : ''}
-    <p class="mut" style="text-align:center">Naschenweng Werkstatt · Version 1.1</p>`;
+    <div class="card">${cardHead('hard-drive', 'Daten sichern')}
+      <p class="mut" style="margin-top:0">Speichert Kunden, Fahrzeuge, Aufträge und Lager als Datei auf dein Gerät (ohne Fotos).</p>
+      <button class="btn s" id="expBtn">${ic('download', 's')}Sicherung herunterladen</button></div>
+    ${S.mode !== 'demo' ? `<button class="btn s full" id="outBtn">${ic('log-out', 's')}Abmelden</button>` : ''}
+    <p class="mut" style="text-align:center;margin-top:18px">Naschenweng Werkstatt · Version 2.0<br><span style="font-size:12px">Symbole: Lucide Icons (ISC-Lizenz)</span></p>`;
   $$('[data-s]').forEach((el) => el.addEventListener('change', () => {
     const k = el.dataset.s; const numeric = ['stundensatz', 'aufschlag', 'ust'].includes(k);
     S.update('settings', 'main', { [k]: numeric ? num(el.value) : el.value.trim() });

@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="theme-color" content="#111316">
+<meta name="theme-color" content="#0c0e11">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
@@ -15,13 +15,13 @@
 <body>
 
 <div id="loginView" class="login hidden">
-  <div class="brand big"><span class="emblem"></span><div><b>NASCHENWENG</b><small>WERKSTATT</small></div></div>
+  <div class="brandhd"><span class="emblem"></span><div><b>Naschenweng</b><small>Kfz-Werkstatt</small></div></div>
   <div class="card">
-    <h2>Anmelden</h2>
+    <div class="chead"><h2>Anmelden</h2></div>
     <div class="stack">
       <input id="loginMail" type="email" placeholder="E-Mail" autocomplete="username">
       <input id="loginPw" type="password" placeholder="Passwort" autocomplete="current-password">
-      <button class="p" id="loginBtn">Anmelden</button>
+      <button class="btn p" id="loginBtn">Anmelden</button>
       <div id="loginMsg" class="warn"></div>
     </div>
   </div>
@@ -29,21 +29,20 @@
 
 <div id="appView" class="hidden">
   <header class="top">
-    <a class="brand" href="#/auftraege"><span class="emblem" id="hdrLogo"></span><div><b id="hdrName">NASCHENWENG</b><small id="hdrSub">WERKSTATT</small></div></a>
+    <a class="brandhd" href="#/auftraege"><span class="emblem" id="hdrLogo"></span><div><b id="hdrName">Naschenweng</b><small id="hdrSub">Kfz-Werkstatt</small></div></a>
     <div class="topr">
       <span id="modeChip" class="chip hidden">DEMO</span>
-      <a class="iconbtn" href="#/einstellungen" aria-label="Einstellungen">⚙️</a>
+      <a class="iconbtn" href="#/einstellungen" aria-label="Einstellungen" data-ic="settings"></a>
     </div>
   </header>
-  <div class="stripe"></div>
   <main id="main"></main>
 
   <nav class="bottomnav">
-    <a class="tabbtn" data-tab="auftraege" href="#/auftraege"><span class="ic">🔧</span><span>Aufträge</span></a>
-    <a class="tabbtn" data-tab="fahrzeuge" href="#/fahrzeuge"><span class="ic">🚗</span><span>Fahrzeuge</span></a>
-    <button class="plusbtn" id="plusBtn" aria-label="Neuer Auftrag">+</button>
-    <a class="tabbtn" data-tab="lager" href="#/lager"><span class="ic">📦</span><span>Lager</span></a>
-    <a class="tabbtn" data-tab="kunden" href="#/kunden"><span class="ic">👤</span><span>Kunden</span></a>
+    <a class="tabbtn" data-tab="auftraege" href="#/auftraege"><span class="ico" data-ic="wrench"></span><span>Aufträge</span></a>
+    <a class="tabbtn" data-tab="fahrzeuge" href="#/fahrzeuge"><span class="ico" data-ic="car"></span><span>Fahrzeuge</span></a>
+    <button class="plusbtn" id="plusBtn" aria-label="Neuer Auftrag" data-ic="plus"></button>
+    <a class="tabbtn" data-tab="lager" href="#/lager"><span class="ico" data-ic="package"></span><span>Lager</span></a>
+    <a class="tabbtn" data-tab="kunden" href="#/kunden"><span class="ico" data-ic="users"></span><span>Kunden</span></a>
   </nav>
 </div>
 
@@ -51,11 +50,11 @@
 
 <div id="kaView" class="kaview hidden">
   <div class="kabar">
-    <button class="s" id="kaClose">‹ Zurück</button>
+    <button class="btn s" id="kaClose"><span data-ic="chevron-left"></span>Zurück</button>
     <div class="kabtns">
-      <button class="s" id="kaPrint">🖨️ Drucken</button>
-      <button class="s" id="kaPdf" disabled>📄 PDF</button>
-      <button class="wa" id="kaWa" disabled>WhatsApp</button>
+      <button class="btn s" id="kaPrint"><span data-ic="printer"></span>Drucken</button>
+      <button class="btn s" id="kaPdf" disabled><span data-ic="file-down"></span><span class="lbl">PDF</span></button>
+      <button class="btn wa" id="kaWa" disabled><span data-ic="message-circle"></span>WhatsApp</button>
     </div>
   </div>
   <div id="printArea"></div>
@@ -70,6 +69,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <!--/FIREBASE-->
 <script src="config.js"></script>
+<script src="icons.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
 <script>
